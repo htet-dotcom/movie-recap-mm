@@ -94,7 +94,7 @@
     <div class="btns"><button class="ghost" id="loadModels">Model စာရင်း ဆွဲယူမယ်</button></div>
 
     <div class="divider">Subtitle ရှာဖို့</div>
-    <label>Wyzie Subs key — <a href="https://sub.wyzie.io" target="_blank" rel="noopener">sub.wyzie.io</a> (တစ်ရက် 1,000)</label>
+    <label>Wyzie Subs key — <a href="https://sub.wyzie.io/redeem" target="_blank" rel="noopener">sub.wyzie.io/redeem</a> (free — Gmail နဲ့ ယူ၊ တစ်ရက် 1,000)</label>
     <input id="wyzieKey" class="cfg" data-k="wyzie_key" type="password" autocomplete="off">
     <label>SubDL API key — <a href="https://subdl.com/panel/api" target="_blank" rel="noopener">subdl.com</a> (search 2,000 / download 50)</label>
     <input id="subdlKey" class="cfg" data-k="subdl_key" type="password" autocomplete="off">
@@ -137,8 +137,8 @@
     <div class="btns" id="moreBox" hidden><button class="ghost" id="moreOS">OpenSubtitles မှာပါ ထပ်ရှာ</button></div>
 
     <div class="divider">ဒါမှမဟုတ် ဖိုင်ကို ကိုယ်တိုင်ထည့်</div>
-    <div class="drop" id="drop">📄 .srt ဖိုင်ကို ဒီမှာ နှိပ်ပြီးရွေး (သို့) ဆွဲထည့်ပါ
-      <input type="file" id="file" accept=".srt,.txt,.vtt" hidden>
+    <div class="drop" id="drop">📄 .srt / .zip ဖိုင်ကို ဒီမှာ နှိပ်ပြီးရွေး (သို့) ဆွဲထည့်ပါ
+      <input type="file" id="file" accept=".srt,.txt,.vtt,.zip" hidden>
     </div>
     <div class="stat" id="srtStat"></div>
     <div class="row">
@@ -407,7 +407,14 @@ drop.ondragleave = () => drop.classList.remove('hover');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('hover'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
 $('file').onchange = e => { if (e.target.files[0]) loadFile(e.target.files[0]); };
 
-async function loadFile(file){ loadSubtitleText(file.name, await readFileText(file)); }
+async function loadFile(file){
+  try{
+    const files = await extractSubs(await file.arrayBuffer(), file.name);
+    if (!files.length) return $('srtStat').textContent = '⚠️ zip ထဲမှာ subtitle ဖိုင် မရှိပါ';
+    if (files.length > 1) return renderFilePicker(files, picked ? {title: picked.title, year: picked.year} : null);
+    loadSubtitleText(files[0].name, files[0].text, picked && file.name.endsWith('.zip') ? {title: picked.title, year: picked.year} : null);
+  }catch(e){ $('srtStat').textContent = '⚠️ ဖိုင်ဖတ်မရပါ: ' + e.message; }
+}
 
 function loadSubtitleText(name, raw, meta){
   const cues = parseSubtitles(raw);
@@ -589,46 +596,47 @@ function showSrcStat(){
   $('srcStat').textContent = Object.entries(srcState).map(([k,v]) => `${srcLabel[k]}: ${v}`).join(' · ');
 }
 
-// Step 1 — find the movie (IMDb suggestions; SubDL / OpenSubtitles if that fails)
+// Step 1 — find the movie: IMDb suggestions (with posters), then SubDL, then OpenSubtitles.
+async function imdbLookup(q){
+  const first = (q.match(/[a-z0-9]/i)?.[0] || 'x').toLowerCase();
+  const j = await callService('imdb', `/suggestion/${first}/${encodeURIComponent(q.toLowerCase())}.json`);
+  return (j.d || []).filter(d => /^tt/.test(d.id)).map(d => ({
+    id: d.id, title: d.l, year: d.y || '', kind: d.q || '', tv: /tv ?(series|mini)/i.test(d.q || d.qid || ''),
+    poster: d.i?.imageUrl ? d.i.imageUrl.replace(/\._V1_.*?\./, '._V1_UX80.') : ''
+  }));
+}
+async function subdlLookup(q){
+  const j = await callService('subdl', '/api/v1/subtitles', {film_name: q, subs_per_page: 1});
+  if (j && j.status === false) throw new Error(j.error || 'မတွေ့ပါ');
+  return (j.results || []).filter(r => r.imdb_id).map(r => ({
+    id: r.imdb_id, title: r.name, year: r.year || (r.first_air_date||'').slice(0,4), kind: r.type, tv: r.type === 'tv'}));
+}
+async function osLookup(q){
+  const j = await callService('os', '/api/v1/features', {query: q});
+  return (j.data || []).map(d => d.attributes).filter(a => a && a.imdb_id).map(a => ({
+    id: 'tt' + String(a.imdb_id).padStart(7, '0'), title: a.title, year: a.year || '', kind: a.feature_type, tv: /tv|episode/i.test(a.feature_type || '')}));
+}
 async function findMovies(q){
   if (/^tt\d{5,}$/i.test(q)) return [{id: q.toLowerCase(), title: q, year: '', tv: false}];
+  const steps = [['IMDb', imdbLookup], ['SubDL', subdlLookup, 'subdl'], ['OpenSubtitles', osLookup, 'os']];
   const errs = [];
-  try{
-    const first = (q.match(/[a-z0-9]/i)?.[0] || 'x').toLowerCase();
-    const j = await callService('imdb', `/suggestion/${first}/${encodeURIComponent(q.toLowerCase())}.json`);
-    const list = (j.d || []).filter(d => /^tt/.test(d.id)).map(d => ({
-      id: d.id, title: d.l, year: d.y || '', kind: d.q || '', tv: /tv ?(series|mini)/i.test(d.q || d.qid || ''),
-      poster: d.i?.imageUrl ? d.i.imageUrl.replace(/\._V1_.*?\./, '._V1_UX80.') : ''
-    }));
-    if (list.length) return list;
-  }catch(e){ errs.push('IMDb: ' + e.message); }
-  if (hasService('subdl')){
-    try{
-      const j = await callService('subdl', '/api/v1/subtitles', {film_name: q, subs_per_page: 1});
-      const list = (j.results || []).filter(r => r.imdb_id).map(r => ({id: r.imdb_id, title: r.name, year: r.year || (r.first_air_date||'').slice(0,4), kind: r.type, tv: r.type === 'tv'}));
-      if (list.length) return list;
-    }catch(e){ errs.push('SubDL: ' + e.message); }
+  for (const [label, fn, need] of steps){
+    if (need && !hasService(need)) continue;
+    try{ const list = await fn(q); if (list.length) return list; }
+    catch(e){ errs.push(`${label}: ${e.message}`); }
   }
-  if (hasService('os')){
-    try{
-      const j = await callService('os', '/api/v1/features', {query: q});
-      const list = (j.data || []).map(d => d.attributes).filter(a => a && a.imdb_id).map(a => ({
-        id: 'tt' + String(a.imdb_id).padStart(7, '0'), title: a.title, year: a.year || '', kind: a.feature_type, tv: /tv|episode/i.test(a.feature_type || '')}));
-      if (list.length) return list;
-    }catch(e){ errs.push('OpenSubtitles: ' + e.message); }
-  }
-  if (errs.length) throw new Error(errs.join(' · '));
+  if (errs.length) throw new Error(errs.join(' · ') + ' — IMDb ID (tt…) နဲ့ တိုက်ရိုက်ရှာလို့ရတယ်');
   return [];
 }
 
 // Step 2 — subtitles for the chosen movie
 async function searchWyzie(m, o){
   const lang = $('lang').value;
-  const j = await callService('wyzie', '/search', {id: m.id, language: lang, format: 'srt', season: o.season, episode: o.episode});
+  const j = await callService('wyzie', '/search', {id: m.id, language: lang, format: 'srt', source: 'all', season: o.season, episode: o.episode});
   return (Array.isArray(j) ? j : []).map(r => ({
     src:'wyzie', url: r.url,
     name: r.release || r.fileName || r.media || m.title,
-    info: [r.display || r.language, r.source, r.isHearingImpaired ? 'HI' : ''].filter(Boolean).join(' · ')
+    info: [r.display || r.language, r.source, r.downloadCount ? `⬇ ${r.downloadCount}` : '', r.isHearingImpaired ? 'HI' : ''].filter(Boolean).join(' · ')
   }));
 }
 async function searchSubDL(m, o){
@@ -749,7 +757,14 @@ async function useSubtitle(s, btn){
       findStatus(`✓ ${chosen.name} ထည့်ပြီးပြီ — ③ မှာ ပုံစံရွေးပြီး ထုတ်လို့ရပြီ`);
       $('srtStat').scrollIntoView({behavior:'smooth', block:'center'});
     } else findStatus('ဒီဖိုင်ထဲမှာ subtitle မတွေ့ပါ — နောက်တစ်ခု စမ်းပါ', true);
-  }catch(e){ findStatus('Download မရပါ: ' + e.message, true); }
+  }catch(e){
+    findStatus('Download မရပါ: ' + e.message, true);
+    if (s.url && !proxy()){
+      const a = document.createElement('a'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = ' 📥 ဖိုင်ကို ကိုယ်တိုင် download လုပ်ပြီး အောက်က "ဖိုင်ထည့်" နေရာမှာ ထည့်ပါ';
+      $('findStatus').appendChild(a);
+    }
+  }
   finally{ btn.disabled = false; btn.innerHTML = old; }
 }
 function renderFilePicker(files, meta){

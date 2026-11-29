@@ -25,7 +25,7 @@ TikTok / YouTube မှာ ပြောလို့ရမယ့် **မြန�
 | Key | ဘယ်မှာယူ |
 |---|---|
 | Gemini | https://aistudio.google.com/apikey |
-| Wyzie Subs | https://sub.wyzie.io |
+| Wyzie Subs | https://sub.wyzie.io/redeem (free, Gmail လို) |
 | SubDL | https://subdl.com (account → API) |
 | OpenSubtitles | https://www.opensubtitles.com/consumers |
 
