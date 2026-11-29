@@ -229,6 +229,7 @@
       <button id="go">✨ မြန်မာဇာတ်လမ်းအကျဉ်း ထုတ်မယ်</button>
       <button class="ghost" id="stop" disabled>ရပ်မယ်</button>
       <button class="ghost" id="copyPrompt">Prompt ကို copy (Gemini app မှာသုံးဖို့)</button>
+      <button class="ghost" id="copyFilePrompt" type="button">📎 Prompt copy (.srt ဖိုင် တွဲပို့ဖို့)</button>
     </div>
     <div id="prog" class="prog" hidden>
       <div class="bar"><span id="progBar"></span></div>
@@ -796,6 +797,22 @@ async function lookupMovieInfo(){
 }
 
 // copy prompt
+// 📎 same prompt, but the subtitle goes as an attached .srt file in the Gemini app (not pasted as text)
+function buildFilePrompt(){
+  const MARK = '\u0000SRT\u0000';
+  const name = rawSubName || (($('title').value.trim() || 'movie') + '.srt');
+  return buildPrompt(MARK, true)
+    .replace('အောက်က SUBTITLE (SRT) တစ်ခုလုံးကို', 'ပူးတွဲပို့ထားတဲ့ .srt subtitle ဖိုင် တစ်ခုလုံးကို')
+    .replace('အောက်က SUBTITLE ကို ဖတ်ပြီး', 'ပူးတွဲပို့ထားတဲ့ .srt subtitle ဖိုင်ကို အစကနေ အဆုံးထိ ဖတ်ပြီး')
+    .replace(/## SUBTITLE[^\n]*\n\u0000SRT\u0000/, `## SUBTITLE\nပူးတွဲပို့ထားတဲ့ ဖိုင် (${name}) ကို ဖတ်ပါ — အချိန်မှတ်နဲ့ စကားပြောတွေ ပါတယ်။`);
+}
+$('copyFilePrompt').onclick = async () => {
+  await copyText(buildFilePrompt());
+  setStatus('📎 Prompt copy ပြီးပြီ — Gemini app မှာ .srt ဖိုင်ကို attach (+ → Files) လုပ်ပြီး prompt ကို paste လုပ်ပါ' +
+    (subText && !$('file').files.length ? ' (ဖိုင်ကို ရှာပြီး ယူထားရင် ② က 💾 .srt save နဲ့ အရင်သိမ်းပါ)' : ''));
+};
+$('title').addEventListener('input', () => refreshButtons());
+
 $('copyPrompt').onclick = async () => {
   if (!subText) return setStatus('SRT ဖိုင် အရင်ထည့်ပါ', true);
   await copyText(buildPrompt(subText, true));
@@ -1007,6 +1024,7 @@ function refreshButtons(){
   const busy = !!controller;
   $('go').disabled = !subText || busy;
   $('copyPrompt').disabled = !subText || busy;
+  $('copyFilePrompt').disabled = !(subText || $('title').value.trim()) || busy;
   const out = hasOutput();
   $('copyOut').disabled = !out; $('dlOut').disabled = !out;
   $('clearOut').disabled = !out || busy;
