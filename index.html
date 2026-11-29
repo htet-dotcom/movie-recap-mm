@@ -41,7 +41,7 @@
   button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 16px;
     font:inherit;font-weight:600;cursor:pointer}
   button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
-  button:disabled{opacity:.5;cursor:not-allowed}
+  button:disabled,button.ghost:disabled{background:#241a1c;color:#6f5c5f;border:1px solid var(--line);opacity:1;cursor:not-allowed}
   .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;cursor:pointer;color:var(--muted)}
   .drop.hover{border-color:var(--accent);color:var(--text)}
@@ -57,12 +57,12 @@
   #output{white-space:pre-wrap;min-height:120px;font-size:1.02rem;line-height:1.95}
   #status{font-size:.85rem;color:var(--muted);margin-top:8px;min-height:1.2em}
   #status.err,#findStatus.err{color:#ff8080}
-  #prog{margin-top:12px}
-  #prog .bar{height:10px;background:#0d0708;border:1px solid var(--line);border-radius:999px;overflow:hidden}
-  #prog .bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s ease}
-  #prog.done .bar span{background:var(--ok)}
-  #prog .ptext{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin-top:4px}
-  #prog .ptext b{color:var(--text)}
+  .prog{margin-top:12px}
+  .prog .bar{height:10px;background:#0d0708;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .prog .bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s ease}
+  .prog.done .bar span{background:var(--ok)}
+  .prog .ptext{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin-top:4px}
+  .prog .ptext b{color:var(--text)}
   #findStatus{font-size:.85rem;color:var(--muted);margin-top:8px}
   small.hint{color:var(--muted);font-size:.78rem}
   a{color:var(--accent2)}
@@ -205,7 +205,7 @@
       <button class="ghost" id="stop" disabled>ရပ်မယ်</button>
       <button class="ghost" id="copyPrompt">Prompt ကို copy (Gemini app မှာသုံးဖို့)</button>
     </div>
-    <div id="prog" hidden>
+    <div id="prog" class="prog" hidden>
       <div class="bar"><span id="progBar"></span></div>
       <div class="ptext"><b id="progPct">0%</b><span id="progEta"></span></div>
     </div>
@@ -220,6 +220,7 @@
     <div class="btns">
       <button class="ghost" id="copyOut">Copy</button>
       <button class="ghost" id="dlOut">.txt download</button>
+      <button class="ghost" id="clearOut" type="button">🗑 Clear</button>
     </div>
   </section>
 
@@ -236,6 +237,10 @@
         </select></div>
     </div>
     <div class="btns"><button id="thumbBtn" type="button">🖼️ Thumbnail prompt ရေးမယ်</button></div>
+    <div id="tprog" class="prog" hidden>
+      <div class="bar"><span id="tprogBar"></span></div>
+      <div class="ptext"><b id="tprogPct">0%</b><span id="tprogEta"></span></div>
+    </div>
     <div id="thumbStatus" class="stat"></div>
     <div id="thumbBox" hidden>
       <textarea id="thumbText" rows="10" spellcheck="false"></textarea>
@@ -524,6 +529,7 @@ function loadSubtitleText(name, raw, meta){
   subText = compact(cues);
   rawSub = raw; rawSubName = /\.(srt|vtt|ass|ssa|sub)$/i.test(name) ? name : (name.replace(/\.[^.]+$/, '') || 'subtitle') + '.srt';
   $('saveSrtBox').hidden = false;
+  refreshButtons();
   fileName = name.replace(/\.[^.]+$/, '') || 'recap';
   const dur = fmt(cues[cues.length-1].sec);
   $('srtStat').innerHTML = `✓ <b>${esc(name)}</b> — စာကြောင်း ${cues.length} ကြောင်း၊ ကြာချိန် ~${dur}`;
@@ -616,7 +622,7 @@ $('go').onclick = async () => {
   const prompt = buildPrompt(subText);
   $('output').textContent = '';
   $('outStat').textContent = '';
-  $('go').disabled = true; $('stop').disabled = false;
+  $('go').disabled = true; $('copyPrompt').disabled = true; $('stop').disabled = false;
   setStatus(`${model} က ဇာတ်လမ်းတစ်ခုလုံး ဖတ်နေတယ်… (ရုပ်ရှင်ရှည်ရင် ခဏစောင့်ရမယ်)`);
   controller = new AbortController();
   let full = '', ok = false;
@@ -664,6 +670,7 @@ $('go').onclick = async () => {
             if (!prog.tFirst) prog.tFirst = performance.now();
             full += t; prog.chars = visibleChars(full);
             $('output').textContent = full; updateStats(full); setStatus(`${used} ရေးနေတယ်…`);
+            if (full.length === t.length) refreshButtons();
           }
           if (c?.finishReason) finish = c.finishReason;
         }
@@ -683,7 +690,7 @@ $('go').onclick = async () => {
     else setStatus('Error: ' + e.message, true);
   }finally{
     endProgress(prog, ok);
-    $('go').disabled = false; $('stop').disabled = true; controller = null;
+    $('stop').disabled = true; controller = null; refreshButtons();
   }
 };
 $('stop').onclick = () => controller && controller.abort();
@@ -693,6 +700,53 @@ function updateStats(t){
   // Burmese voice-over is roughly ~550-650 characters per minute
   const min = (chars / 600).toFixed(1);
   $('outStat').textContent = `စာလုံးရေ ~${chars} · အသံထွက်ဖတ်ရင် ~${min} မိနစ်`;
+}
+
+/* ---------- buttons are active only when there is something to work on ---------- */
+const OUT_PLACEHOLDER = 'ဒီမှာ ပေါ်လာပါမယ်…';
+let thumbBusy = false;
+const hasOutput = () => { const t = ($('output').textContent || '').trim(); return !!t && t !== OUT_PLACEHOLDER; };
+function refreshButtons(){
+  const busy = !!controller;
+  $('go').disabled = !subText || busy;
+  $('copyPrompt').disabled = !subText || busy;
+  const out = hasOutput();
+  $('copyOut').disabled = !out; $('dlOut').disabled = !out;
+  $('clearOut').disabled = !out || busy;
+  $('thumbBtn').disabled = !out || busy || thumbBusy;
+}
+$('clearOut').onclick = () => {
+  if (!confirm('④ ရလဒ်ကို ဖျက်မလား?')) return;
+  $('output').textContent = OUT_PLACEHOLDER; $('outStat').textContent = '';
+  try{ localStorage.removeItem('last_output'); }catch(e){}
+  $('prog').hidden = true; setStatus('');
+  refreshButtons();
+};
+
+// Simple time-based progress bar (for short jobs like the thumbnail prompt); learns the usual duration.
+function startSimpleProgress(prefix, storeKey, defaultSecs, label){
+  const expected = +(store.get(storeKey) || defaultSecs);
+  const t0 = performance.now();
+  const box = $(prefix + 'prog'), bar = $(prefix + 'progBar'), pct = $(prefix + 'progPct'), eta = $(prefix + 'progEta');
+  box.hidden = false; box.classList.remove('done');
+  const p = { label, end: null };
+  const draw = () => {
+    const sec = (performance.now() - t0) / 1000;
+    const v = Math.min(95, sec / expected * 90 + 2);           // never shows 100% before it's done
+    bar.style.width = v.toFixed(1) + '%'; pct.textContent = Math.floor(v) + '%';
+    eta.textContent = `${p.label} · ~${fmtDur(Math.max(expected - sec, 2))} ကျန်`;
+  };
+  const timer = setInterval(draw, 400); draw();
+  p.end = ok => {
+    clearInterval(timer);
+    const sec = (performance.now() - t0) / 1000;
+    if (ok){
+      bar.style.width = '100%'; pct.textContent = '100%'; eta.textContent = `ပြီးပြီ · ${fmtDur(sec)} ကြာတယ်`;
+      box.classList.add('done');
+      store.set(storeKey, String(Math.round(expected * 0.5 + sec * 0.5)));
+    } else eta.textContent = 'မရပါ';
+  };
+  return p;
 }
 
 /* ---------- ⑤ original thumbnail prompt (no poster copying) ---------- */
@@ -728,13 +782,15 @@ $('thumbBtn').onclick = async () => {
   if (!script || script === 'ဒီမှာ ပေါ်လာပါမယ်…') return $('thumbStatus').textContent = '④ မှာ script အရင်ထုတ်ပါ';
   if (!$('apiKey').value.trim() && !proxy()) return $('thumbStatus').textContent = 'API key (သို့) Proxy လိုတယ်';
   const ratio = $('thumbRatio').value;
-  $('thumbBtn').disabled = true; $('thumbStatus').textContent = 'ဇာတ်လမ်းကိုဖတ်ပြီး thumbnail idea စဉ်းစားနေတယ်…';
+  thumbBusy = true; refreshButtons(); $('thumbStatus').textContent = '';
+  const tp = startSimpleProgress('t', 'thumb_secs', 20, 'ဇာတ်လမ်းကိုဖတ်ပြီး ပုံ idea စဉ်းစားနေတယ်');
   const body = JSON.stringify({contents:[{role:'user', parts:[{text: thumbRequest(script, ratio)}]}], generationConfig:{temperature:0.9}});
   // quick models first; on busy / over quota, try the next
   const chain = ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.7-flash', 'gemini-3.8-flash'];
   let text = '', lastErr = '';
   try{
     for (const m of chain){
+      tp.label = `${m} က ပုံ idea စဉ်းစားနေတယ်`;
       try{ text = (await geminiCollect(m, body)).trim(); }
       catch(e){ lastErr = e.message; if ([429,500,502,503,504,524,404].includes(e.code)) continue; break; }
       if (text) break;
@@ -745,10 +801,11 @@ $('thumbBtn').onclick = async () => {
     if (!/^Create an original/i.test(text)) text = THUMB_FIRST(ratio) + '\n\n' + text;
     if (!/no text, no logos/i.test(text)) text += '\n' + THUMB_LAST;
     $('thumbText').value = text; $('thumbBox').hidden = false;
+    tp.end(true);
     $('thumbStatus').textContent = '✓ ရပြီ — 📋 Copy နှိပ်ပြီး Gemini app မှာ paste လုပ်ပါ (poster မပေးပါနဲ့)';
     store.set('last_thumb', text);
-  }catch(e){ $('thumbStatus').textContent = 'မရပါ: ' + e.message; }
-  finally{ $('thumbBtn').disabled = false; }
+  }catch(e){ tp.end(false); $('thumbStatus').textContent = 'မရပါ: ' + e.message; }
+  finally{ thumbBusy = false; refreshButtons(); }
 };
 // Run one streaming Gemini call and return the whole text (streaming keeps the proxy connection alive).
 // Throws an Error with .code (HTTP status) when the model is busy, over quota, etc.
@@ -1077,6 +1134,7 @@ if (!isStandalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) $('iosTip').
 // restore last output
 const last = store.get('last_output');
 if (last){ $('output').textContent = last; updateStats(last); }
+refreshButtons();
 </script>
 </body>
 </html>
