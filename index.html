@@ -246,6 +246,7 @@
       <button class="ghost" id="copyOut">Copy</button>
       <button class="ghost" id="dlOut">.txt download</button>
       <button class="ghost" id="clearOut" type="button">🗑 Clear</button>
+      <button class="ghost" id="polishPrompt" type="button">✨ Gemini prompt copy (ပိုကောင်းအောင်)</button>
     </div>
   </section>
 
@@ -1008,8 +1009,41 @@ function refreshButtons(){
   const out = hasOutput();
   $('copyOut').disabled = !out; $('dlOut').disabled = !out;
   $('clearOut').disabled = !out || busy;
+  $('polishPrompt').disabled = !out || busy;
   $('thumbBtn').disabled = !(out || subText) || busy || thumbBusy;   // works from the script, or straight from the subtitle
 }
+// ✨ copy a prompt that asks the Gemini app to polish the script in ④ (same facts, better Burmese)
+function buildPolishPrompt(script){
+  const review = scriptKind() === 'review';
+  const outro = $('outro').value.trim();
+  const title = $('title').value.trim(), year = $('year').value.trim(), info = $('movieInfo').value.trim();
+  return `မင်းဟာ TikTok / Facebook မှာ နာမည်ကြီး မြန်မာ movie ${review ? 'reviewer' : 'recap creator'} တစ်ယောက်ပါ။ အောက်က ${review ? 'movie review' : 'movie recap'} voice-over script ကို **ပိုကောင်းအောင် ပြန်ရေး (polish)** ပေးပါ။
+
+## ရုပ်ရှင်
+- ${title || '(နာမည်မပါ)'}${year ? ` (${year})` : ''}${info ? `\n- အချက်အလက်:\n${info}` : ''}
+
+## ပြင်ရမယ့်ပုံ
+1. **ဇာတ်လမ်း အချက်အလက်၊ နာမည်တွေ၊ အစီအစဉ်ကို မပြောင်းပါနဲ့** — အသစ် မဖန်တီးရ၊ မဖြုတ်ရ။ ${review ? 'Spoiler အသစ် မထည့်ရ။' : ''}
+2. အရှည် အတူတူ (±၁၀%) ထားပါ။ စာပိုဒ်အရေအတွက်လည်း သိပ်မပြောင်းပါနဲ့။
+3. **သဘာဝကျတဲ့ မြန်မာ အပြောစကား** ဖြစ်အောင် ပြင်ပါ — စာစကား ("သည်"၊ "၏"၊ "သော"၊ "သင်/သင့်") မသုံးရ၊ စာကြောင်းဆုံးတိုင်း "ပါတယ်" မဖြစ်ရ၊ "ဒါပေမယ့်" လို စကားဆက် ထပ်တာ လျှော့ပါ။
+4. Hook ကို ပိုဆွဲဆောင်အောင်၊ စာကြောင်းတွေကို တိုတိုနဲ့ အရှိန်ရှိအောင်၊ စာပိုဒ်တိုင်း ဆက်နားထောင်ချင်အောင် ပြင်ပါ။
+5. အတွေးအခေါ်ဆန်တဲ့ စိတ္တဇ ဥပမာ၊ ရုပ်ရှင်ချီးမွမ်းတဲ့ ဘေးစကား၊ ထပ်နေတဲ့ စာကြောင်း၊ မလိုတဲ့ ဖြည့်စကား ("ကဲ"၊ "ဆိုတော့") တွေ ဖယ်ပါ။
+6. အင်္ဂလိပ်စကားလုံးနဲ့ လူနာမည်တွေကို မြန်မာအသံထွက်နဲ့ ရေးပါ (ရုပ်ရှင်နာမည်ကိုတော့ အင်္ဂလိပ်လို ထားလို့ရတယ်)။ စာလုံးပေါင်း မှားတာ ပြင်ပါ။
+7. ${outro ? `နောက်ဆုံးစာပိုဒ်ကို ဒီစာ **အတိအကျ** ထားပါ: "${outro}"` : 'နောက်ဆုံးစာပိုဒ်ကို ဒီအတိုင်း ထားပါ။'}
+8. "ခေါင်းစဉ်:" စာကြောင်း ပါရင် ပိုဆွဲဆောင်အောင် ပြင်ပြီး ထားပါ။ ${/\[\d{2}:\d{2}:\d{2}\]/.test(script) ? 'အချိန်မှတ် [00:00:00] တွေကို မဖျက်ပါနဲ့။' : ''}
+
+## ထုတ်ပေးရမှာ
+ပြင်ပြီးသား script **တစ်ခုတည်း** ကိုပဲ ထုတ်ပေးပါ — မိတ်ဆက်စကား၊ ရှင်းပြချက်၊ ဘာပြင်လိုက်လဲ စာရင်း၊ markdown (** # -)၊ emoji မပါရ။
+
+## မူရင်း SCRIPT
+${script}`;
+}
+$('polishPrompt').onclick = async () => {
+  if (!hasOutput()) return;
+  await copyText(buildPolishPrompt($('output').textContent.trim()));
+  setStatus('✨ Gemini prompt copy ပြီးပြီ — Gemini app မှာ paste လုပ်ပါ (Deeper analysis / Thinking ရွေးထားရင် ပိုကောင်းတယ်)');
+};
+
 $('clearOut').onclick = () => {
   if (!confirm('④ ရလဒ်ကို ဖျက်မလား?')) return;
   $('output').textContent = OUT_PLACEHOLDER; $('outStat').textContent = '';
