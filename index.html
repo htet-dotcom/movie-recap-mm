@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Movie Recap MM — SRT ကနေ မြန်မာဇာတ်လမ်းအကျဉ်း</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#120a0b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Recap MM">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -19,6 +27,8 @@
   header h1{margin:0;font-size:1.35rem;letter-spacing:.3px}
   header h1 span{color:var(--accent)}
   header p{margin:4px 0 0;color:var(--muted);font-size:.9rem}
+  .install-btn{margin-top:10px;padding:8px 14px;font-size:.88rem;border-radius:999px}
+  .ios-tip{margin:10px auto 0;max-width:420px;font-size:.82rem;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:8px 10px}
   main{max-width:760px;margin:0 auto;padding:8px 14px 60px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
   .card h2{margin:0 0 10px;font-size:1rem;color:var(--accent2)}
@@ -82,6 +92,8 @@
 <header>
   <h1>🎬 Movie Recap <span>MM</span></h1>
   <p>SRT ဖိုင်ပေး → Gemini က အစအဆုံးဖတ် → မြန်မာလို ဇာတ်လမ်းပြော script ထုတ်ပေး</p>
+  <button class="install-btn" id="installBtn" type="button" hidden>📲 App အဖြစ် ထည့်မယ် (Install)</button>
+  <div class="ios-tip" id="iosTip" hidden>📲 iPhone မှာ App အဖြစ်ထည့်ရန်: Safari ရဲ့ <b>Share ⬆️</b> ခလုတ် → <b>Add to Home Screen</b></div>
 </header>
 <main>
 
@@ -942,6 +954,23 @@ function renderFilePicker(files, meta){
     box.appendChild(b);
   });
 }
+
+/* ---------- installable app (PWA) ---------- */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
+  navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW register failed', err));
+}
+let installEvt = null;
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
+window.addEventListener('appinstalled', () => { installEvt = null; $('installBtn').hidden = true; });
+$('installBtn').onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try{ await installEvt.userChoice; }catch(e){}
+  installEvt = null; $('installBtn').hidden = true;
+};
+// iPhone/iPad Safari has no install prompt: show how to add it to the home screen
+if (!isStandalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) $('iosTip').hidden = false;
 
 // restore last output
 const last = store.get('last_output');
