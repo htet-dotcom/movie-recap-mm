@@ -755,6 +755,7 @@ function loadSubtitleText(name, raw, meta){
   subText = compact(cues);
   rawSub = raw; rawSubName = /\.(srt|vtt|ass|ssa|sub)$/i.test(name) ? name : (name.replace(/\.[^.]+$/, '') || 'subtitle') + '.srt';
   $('saveSrtBox').hidden = false;
+  resetThumb();
   refreshButtons();
   fileName = name.replace(/\.[^.]+$/, '') || 'recap';
   const dur = fmt(cues[cues.length-1].sec);
@@ -1049,6 +1050,7 @@ $('clearOut').onclick = () => {
   $('output').textContent = OUT_PLACEHOLDER; $('outStat').textContent = '';
   try{ localStorage.removeItem('last_output'); }catch(e){}
   $('prog').hidden = true; setStatus('');
+  resetThumb();
   refreshButtons();
 };
 
@@ -1149,7 +1151,6 @@ $('thumbBtn').onclick = async () => {
     $('thumbText').value = text; $('thumbBox').hidden = false;
     tp.end(true);
     $('thumbStatus').textContent = '✓ ရပြီ — 📋 Copy နှိပ်ပြီး Gemini app မှာ paste လုပ်ပါ (poster မပေးပါနဲ့)';
-    store.set('last_thumb', text);
   }catch(e){ tp.end(false); $('thumbStatus').textContent = 'မရပါ: ' + e.message; }
   finally{ thumbBusy = false; refreshButtons(); }
 };
@@ -1216,7 +1217,8 @@ async function geminiCollectVia(route, model, body){
   return out;
 }
 $('thumbCopy').onclick = async () => { await copyText($('thumbText').value); $('thumbStatus').textContent = 'Copy ပြီးပြီ ✓ — Gemini app မှာ paste လုပ်ပါ'; };
-if (store.get('last_thumb')){ $('thumbText').value = store.get('last_thumb'); $('thumbBox').hidden = false; }
+function resetThumb(){ $('thumbText').value = ''; $('thumbBox').hidden = true; $('tprog').hidden = true; $('thumbStatus').textContent = ''; }
+try{ localStorage.removeItem('last_thumb'); }catch(e){}
 
 /* ---------- QR watermark: the real QR is drawn onto the AI image (an AI can't draw a scannable QR) ---------- */
 const DEFAULT_QR = 'qr-telegram.png';
