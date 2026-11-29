@@ -362,9 +362,9 @@ $('copySetup').onclick = async () => {
   setStatus('Setup link copy ပြီးပြီ ✓ — ကိုယ့်ဖုန်းမှာ ဖွင့်လိုက်ရင် key တွေ အလိုလိုဖြည့်မယ်');
 };
 $('clearKeys').onclick = () => {
-  if (!confirm('ဒီ browser ထဲက key တွေ အားလုံး ဖျက်မလား?')) return;
-  CFG_KEYS.forEach(k => { try{ localStorage.removeItem(k) }catch(e){} });
-  document.querySelectorAll('.cfg').forEach(i => i.value = '');
+  if (!confirm('ဒီ browser ထဲက API key တွေ ဖျက်မလား? (Proxy URL ကိုတော့ ချန်ထားမယ်)')) return;
+  CFG_KEYS.filter(k => k !== 'proxy_url').forEach(k => { try{ localStorage.removeItem(k) }catch(e){} });
+  document.querySelectorAll('.cfg').forEach(i => { if (i.dataset.k !== 'proxy_url') i.value = ''; });
   refreshKeysPill(); setStatus('Key တွေ ဖျက်ပြီးပြီ');
 };
 
