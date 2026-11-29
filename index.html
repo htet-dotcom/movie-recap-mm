@@ -739,7 +739,7 @@ $('go').onclick = async () => {
   try{
     // Try the chosen model; if it's busy, over quota, gone or timed out before writing anything,
     // move on to the next model. Errors can come as an HTTP status or (through the proxy) as an SSE "error" event.
-    const RETRY = {429:'quota ပြည့်/billing လို', 503:'လူများနေ', 404:'မရှိတော့', 500:'server error', 502:'ချိတ်မရ', 504:'အချိန်ကုန်', 524:'အချိန်ကုန်'};
+    const RETRY = {429:'quota ပြည့်/billing လို', 503:'လူများနေ', 404:'မရှိတော့', 500:'server error', 502:'စာမထွက်/ချိတ်ဆက်မှုပြတ်', 504:'အချိန်ကုန်', 524:'အချိန်ကုန်'};
     // ⚡ fast: ask for less thinking, so the first words come sooner (and the proxy doesn't time out)
     const makeBody = fast => JSON.stringify({
       contents:[{role:'user', parts:[{text: prompt}]}],
@@ -810,6 +810,8 @@ $('go').onclick = async () => {
         }
       }
       if (streamErr && ds && [401, 402].includes(+streamErr.code)) streamErr = {code: 429, message: +streamErr.code === 401 ? 'DeepSeek key မထည့်ရသေး/မှား' : 'DeepSeek ငွေမလောက်'};
+      // the stream ended without any words (connection dropped, or the model gave nothing): try the next model
+      if (!streamErr && !full) streamErr = {code: 502, message: finish ? `စာမထွက် (${finish})` : 'ချိတ်ဆက်မှု ပြတ်သွား'};
       if (streamErr){
         if (full) throw new Error(`ရေးနေတုန်း ပြတ်သွားတယ် (${streamErr.message || streamErr.code}) — ရသလောက် အပေါ်မှာ ရှိတယ်`);
         failModel(m, streamErr.code, streamErr.message || streamErr.code); continue;

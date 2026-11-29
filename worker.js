@@ -79,15 +79,17 @@ export default {
             try { err = JSON.parse(text).error; } catch {}
             await send('data: ' + JSON.stringify({ error: { code: up.status, message: err?.message || text.slice(0, 300) } }) + '\n\n');
           } else {
-            const r = up.body.getReader();
-            for (;;) { const { value, done } = await r.read(); if (done) break; await w.write(value); }
+            // hand the stream over natively (no per-chunk JavaScript, so it stays within the CPU limit)
+            await w.ready; w.releaseLock();
+            await up.body.pipeTo(writable);
+            return;
           }
         } catch (e) {
           await send('data: ' + JSON.stringify({ error: { code: 502, message: 'upstream error: ' + e.message } }) + '\n\n');
         } finally {
           clearInterval(ping);
-          await w.close().catch(() => {});
         }
+        await w.close().catch(() => {});
       })();
       if (ctx && ctx.waitUntil) ctx.waitUntil(work);
       return new Response(readable, { status: 200, headers: { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' } });
