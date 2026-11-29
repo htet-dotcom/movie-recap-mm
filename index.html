@@ -1083,16 +1083,22 @@ $('thumbBtn').onclick = async () => {
   const fromSubtitle = !hasOutput();
   const source = fromSubtitle ? subText : $('output').textContent.trim();
   if (!source) return $('thumbStatus').textContent = 'Subtitle (သို့) script အရင်ထည့်ပါ';
-  if (!geminiKeys().length && !proxy()) return $('thumbStatus').textContent = 'Gemini key (သို့) Proxy လိုတယ်';
+  const chosen = $('model').value, useDS = isDeepSeek(chosen);
+  if (!useDS && !geminiKeys().length && !proxy()) return $('thumbStatus').textContent = 'Gemini key (သို့) Proxy လိုတယ်';
   const ratio = $('thumbRatio').value;
   thumbBusy = true; refreshButtons(); $('thumbStatus').textContent = '';
   const tp = startSimpleProgress('t', fromSubtitle ? 'thumb_secs_sub' : 'thumb_secs', fromSubtitle ? 35 : 20, 'ဇာတ်လမ်းကိုဖတ်ပြီး ပုံ idea စဉ်းစားနေတယ်');
   const body = JSON.stringify({contents:[{role:'user', parts:[{text: thumbRequest(source, ratio, fromSubtitle)}]}], generationConfig:{temperature:0.9}});
-  // quick models first; on busy / over quota, try the next
-  const chain = ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.7-flash', 'gemini-3.8-flash'];
+  // the model chosen in ③: DeepSeek → DeepSeek only; Gemini → that model first, then the other free Gemini models
+  const chain = useDS ? [chosen] : modelChain(chosen).filter(m => !isDeepSeek(m));
   let text = '', lastErr = '';
   try{
     for (const m of chain){
+      if (isDeepSeek(m)){
+        tp.label = `${m} က ပုံ idea စဉ်းစားနေတယ်`;
+        text = (await deepseekCollect(m, thumbRequest(source, ratio, fromSubtitle))).trim();
+        break;
+      }
       tp.label = `${m} က ပုံ idea စဉ်းစားနေတယ်`;
       try{ text = (await geminiCollect(m, body)).trim(); }
       catch(e){ lastErr = e.message; if ([429,500,502,503,504,524,404].includes(e.code)) continue; break; }
@@ -1113,6 +1119,30 @@ $('thumbBtn').onclick = async () => {
   }catch(e){ tp.end(false); $('thumbStatus').textContent = 'မရပါ: ' + e.message; }
   finally{ thumbBusy = false; refreshButtons(); }
 };
+// One streaming DeepSeek call → whole text (low reasoning effort, so the answer comes quickly)
+async function deepseekCollect(model, prompt){
+  const fail = (code, msg) => Object.assign(new Error(msg || `HTTP ${code}`), {code});
+  const r = await fetch(deepseekUrl(), {method:'POST', headers: deepseekHeaders(),
+    body: JSON.stringify({model, stream: true, temperature: 0.9, max_tokens: 8192, reasoning_effort: 'low', messages:[{role:'user', content: prompt}]})});
+  if (!r.ok){ let msg; try{ msg = (await r.json()).error.message }catch(e){} throw fail(r.status, r.status === 401 ? 'DeepSeek key မထည့်ရသေး/မှား' : r.status === 402 ? 'DeepSeek ငွေမလောက်' : msg); }
+  const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '', out = '';
+  while (true){
+    const {value, done} = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, {stream:true});
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0){
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith('data:') || line === 'data: [DONE]') continue;
+      let j; try{ j = JSON.parse(line.slice(5)); }catch(e){ continue; }
+      if (j.error) throw fail(+j.error.code, +j.error.code === 401 ? 'DeepSeek key မထည့်ရသေး/မှား' : +j.error.code === 402 ? 'DeepSeek ငွေမလောက်' : j.error.message);
+      out += j.choices?.[0]?.delta?.content || '';
+    }
+  }
+  if (!out) throw fail(502, 'DeepSeek က စာမပြန်ဘူး');
+  return out;
+}
+
 // Run one streaming Gemini call and return the whole text (streaming keeps the proxy connection alive).
 // Throws an Error with .code (HTTP status) when the model is busy, over quota, etc.
 async function geminiCollect(model, body){
