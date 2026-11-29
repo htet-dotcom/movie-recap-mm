@@ -89,6 +89,9 @@
   .qrrow button{padding:7px 12px;font-size:.85rem;margin-top:4px}
   #vOut{width:100%;max-height:70vh;border-radius:10px;margin-top:12px;background:#000}
   #wmCanvas{width:100%;border-radius:10px;margin-top:12px;border:1px solid var(--line)}
+  textarea.keys{font-family:ui-monospace,monospace;font-size:.82rem;-webkit-text-security:disc}
+  textarea.keys:focus{-webkit-text-security:none}
+  #keyList{line-height:1.6}
   .divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin:14px 0 8px}
   .divider::before,.divider::after{content:"";flex:1;border-top:1px solid var(--line)}
 </style>
@@ -107,8 +110,10 @@
     <summary><h2>① API Keys</h2><span class="pill" id="keysPill">မထည့်ရသေး</span></summary>
     <small class="hint">တစ်ခါထည့်ရင် ဒီ browser ထဲမှာ သိမ်းထားပြီး နောက်တစ်ခါ ဖွင့်တိုင်း အလိုလို ဖြည့်ပေးတယ်။ Key တွေကို GitHub repo ထဲမှာ ဘယ်တော့မှ မရေးထားပါဘူး။</small>
 
-    <label>Gemini API key — <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></label>
-    <input id="apiKey" class="cfg" data-k="gemini_key" type="password" placeholder="AIza..." autocomplete="off">
+    <label>Gemini API keys — <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (တစ်ကြောင်းကို key တစ်ခု)</label>
+    <textarea id="geminiKeys" class="cfg keys" data-k="gemini_keys" rows="3" spellcheck="false" autocomplete="off" placeholder="AIza...&#10;AIza...  (key တစ်ခု quota ကုန်ရင် နောက်တစ်ခုကို အလိုလိုသုံးမယ်)"></textarea>
+    <div class="stat" id="keyList"></div>
+    <div class="btns"><button class="ghost" id="resetQuota" type="button">🔄 "quota ကုန်" မှတ်ထားတာ ရှင်းမယ်</button></div>
 
     <div class="divider">Subtitle ရှာဖို့</div>
     <label>Wyzie Subs key — <a href="https://sub.wyzie.io/redeem" target="_blank" rel="noopener">sub.wyzie.io/redeem</a> (free — Gmail နဲ့ ယူ၊ တစ်ရက် 1,000)</label>
@@ -473,7 +478,7 @@ let subText = '', fileName = 'recap', controller = null;
 let rawSub = '', rawSubName = '';   // the subtitle file as loaded, for 💾 .srt save
 
 /* ---------- API keys: saved in localStorage, auto-filled ---------- */
-const CFG_KEYS = ['gemini_key','wyzie_key','subdl_key','os_key','deepseek_key','proxy_url'];
+const CFG_KEYS = ['gemini_keys','gemini_key','wyzie_key','subdl_key','os_key','deepseek_key','proxy_url'];
 const cfg = k => (store.get(k) || '').trim();
 // Built-in proxy (Cloudflare Worker holding the keys) — every device works without entering keys.
 // A Proxy URL typed in ① overrides it.
@@ -493,15 +498,55 @@ const proxy = () => (cfg('proxy_url') || DEFAULT_PROXY).replace(/\/+$/, '');
   history.replaceState(null, '', location.pathname + location.search);
 })();
 
+// older versions kept one key under "gemini_key"
+if (!cfg('gemini_keys') && cfg('gemini_key')) store.set('gemini_keys', cfg('gemini_key'));
 document.querySelectorAll('.cfg').forEach(inp => {
   inp.value = cfg(inp.dataset.k);
-  inp.addEventListener('change', () => { store.set(inp.dataset.k, inp.value.trim()); refreshKeysPill(); });
+  inp.addEventListener('change', () => { store.set(inp.dataset.k, inp.value.trim()); refreshKeysPill(); showKeyList(); });
 });
+
+/* ---------- several Gemini keys: when one runs out of quota, use the next ---------- */
+const geminiKeys = () => [...new Set((cfg('gemini_keys') || '').split(/[\s,]+/).map(k => k.trim()).filter(k => /^AIza[\w-]{20,}$/.test(k)))];
+const keyTag = k => k === 'proxy' ? 'Cloudflare key' : '…' + k.slice(-4);
+// Free-tier quota resets at midnight Pacific time; remember used-up key+model pairs until then
+const quotaDay = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
+function quotaBook(){
+  let b; try{ b = JSON.parse(store.get('gemini_quota') || '{}') }catch(e){ b = {}; }
+  if (b.day !== quotaDay()) b = {day: quotaDay(), out: {}, bad: {}};
+  b.out = b.out || {}; b.bad = b.bad || {};
+  return b;
+}
+function markQuota(route, model){ const b = quotaBook(); (b.out[route] = b.out[route] || []).includes(model) || b.out[route].push(model); store.set('gemini_quota', JSON.stringify(b)); showKeyList(); }
+function markBadKey(route){ const b = quotaBook(); b.bad[route] = true; store.set('gemini_quota', JSON.stringify(b)); showKeyList(); }
+// the ways to reach Gemini for this model, in order: your keys first, then the Cloudflare worker's key
+function geminiRoutes(model){
+  const b = quotaBook();
+  const all = [...geminiKeys(), ...(proxy() ? ['proxy'] : [])];
+  return all.filter(r => !b.bad[r] && !(b.out[r] || []).includes(model));
+}
+function geminiRouteUrl(route, path, params = {}){
+  const q = new URLSearchParams(params);
+  if (route === 'proxy') return `${proxy()}/gemini${path}?${q}`;
+  q.set('key', route);
+  return `https://generativelanguage.googleapis.com${path}?${q}`;
+}
+function showKeyList(){
+  const b = quotaBook(), keys = geminiKeys();
+  const rows = [...keys, ...(proxy() ? ['proxy'] : [])].map(r => {
+    const out = b.out[r] || [];
+    const st = b.bad[r] ? '⛔ key မှား/ပိတ်ထား' : out.length ? `⚠️ ဒီနေ့ quota ကုန်: ${out.map(m => m.replace('gemini-', '')).join(', ')}` : '✓ သုံးလို့ရ';
+    return `${esc(keyTag(r))} — ${st}`;
+  });
+  $('keyList').innerHTML = rows.length ? rows.join('<br>') : 'Gemini key မထည့်ရသေး';
+}
+$('resetQuota').onclick = () => { try{ localStorage.removeItem('gemini_quota'); }catch(e){} showKeyList(); setStatus('"quota ကုန်" မှတ်တမ်း ရှင်းပြီးပြီ'); };
+
 function refreshKeysPill(){
-  const hasGemini = !!(cfg('gemini_key') || proxy());
+  const hasGemini = !!(geminiKeys().length || proxy());
   const subs = proxy() ? 3 : ['wyzie_key','subdl_key','os_key'].filter(k => cfg(k)).length;
   const pill = $('keysPill');
-  pill.textContent = hasGemini ? (proxy() ? 'Proxy ✓' : `Gemini ✓ · Subtitle key ${subs}/3`) : 'Gemini key မထည့်ရသေး';
+  const nk = geminiKeys().length;
+  pill.textContent = hasGemini ? (proxy() ? `Proxy ✓${nk ? ` · Gemini key ${nk}` : ''}` : `Gemini key ${nk} · Subtitle key ${subs}/3`) : 'Gemini key မထည့်ရသေး';
   pill.className = 'pill' + (hasGemini ? ' ok' : '');
   return hasGemini;
 }
@@ -522,13 +567,8 @@ $('clearKeys').onclick = () => {
   refreshKeysPill(); setStatus('Key တွေ ဖျက်ပြီးပြီ');
 };
 
-// Gemini URL: through the proxy if set (proxy adds the key), else direct with the saved key
-function geminiUrl(path, params = {}){
-  const q = new URLSearchParams(params);
-  if (proxy()) return `${proxy()}/gemini${path}?${q}`;
-  q.set('key', $('apiKey').value.trim());
-  return `https://generativelanguage.googleapis.com${path}?${q}`;
-}
+// Gemini URL for one-off calls (model list): first available key, else the proxy
+function geminiUrl(path, params = {}){ return geminiRouteUrl(geminiKeys()[0] || (proxy() ? 'proxy' : ''), path, params); }
 
 const DEFAULT_OUTRO = 'ဒီဇာတ်ကားကို မြန်မာစာတန်းထိုးနဲ့ အပြည့်အစုံ ကြည့်ချင်ရင်တော့ NovaMoviePro App၊ Telegram နဲ့ Website မှာ အခုပဲ ကြည့်လို့ရပါပြီ။';
 $('outro').value = store.get('outro_text') ?? DEFAULT_OUTRO;
@@ -590,7 +630,7 @@ function modelChain(first){
 }
 
 $('loadModels').onclick = async () => {
-  if (!$('apiKey').value.trim() && !proxy()) return setStatus('API key အရင်ထည့်ပါ', true);
+  if (!geminiKeys().length && !proxy()) return setStatus('API key အရင်ထည့်ပါ', true);
   setStatus('Model စာရင်း ယူနေတယ်…');
   try{
     const r = await fetch(geminiUrl('/v1beta/models', {pageSize: 200}));
@@ -721,11 +761,9 @@ function endProgress(p, ok){
 }
 
 $('go').onclick = async () => {
-  const key = $('apiKey').value.trim();
   const model = $('model').value.trim();
-  if (!key && !proxy()) return setStatus('API key အရင်ထည့်ပါ', true);
+  if (!geminiKeys().length && !proxy() && !cfg('deepseek_key')) return setStatus('API key အရင်ထည့်ပါ', true);
   if (!subText) return setStatus('SRT ဖိုင် အရင်ထည့်ပါ (သို့) အပေါ်မှာ ရှာပါ', true);
-  if (key) store.set('gemini_key', key);
 
   const prompt = buildPrompt(subText);
   const promptDS = buildPrompt(subText, true);   // DeepSeek: rules repeated after the subtitle
@@ -754,69 +792,81 @@ $('go').onclick = async () => {
     };
     for (const m of chain){
       used = m;
-      let fast = $('fast').checked, r;
       const ds = isDeepSeek(m);
-      while (true){
-        r = ds
-          ? await fetch(deepseekUrl(), {
-              method:'POST', signal: controller.signal, headers: deepseekHeaders(),
-              body: JSON.stringify(Object.assign({model: m, stream: true, temperature: 0.8, max_tokens: 32768,
-                messages:[{role:'user', content: promptDS}]}, fast ? {reasoning_effort: 'low'} : {}))
-            })
-          : await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent`, {alt: 'sse'}), {
-              method:'POST', signal: controller.signal, headers:{'Content-Type':'application/json'}, body: makeBody(fast)
-            });
-        if (r.status === 400 && fast){ fast = false; continue; }   // this model doesn't take the thinking setting
-        break;
-      }
-      if (!r.ok){
-        let msg = r.status; try{ msg = (await r.json()).error.message }catch(e){}
-        failModel(m, ds && [401, 402].includes(r.status) ? 429 : r.status, ds && r.status === 401 ? 'DeepSeek key မထည့်ရသေး/မှား' : ds && r.status === 402 ? 'DeepSeek ငွေမလောက်' : msg); continue;
-      }
-      if (tried.length) setStatus(`${m} က ဖတ်နေတယ်… (${tried.join(' · ')})`);
-      const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '', streamErr = null;
-      reading: while (true){
-        const {value, done} = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, {stream:true});
-        let i;
-        while ((i = buf.indexOf('\n')) >= 0){
-          const line = buf.slice(0,i).trim(); buf = buf.slice(i+1);
-          if (!line.startsWith('data:')) continue;      // ": ping" keep-alive lines from the proxy
-          if (line === 'data: [DONE]') continue;
-          let j; try{ j = JSON.parse(line.slice(5)); }catch(e){ continue; }
-          if (j.error){ streamErr = j.error; break reading; }
-          if (ds){                                        // DeepSeek (OpenAI-style) chunks
-            const ch = j.choices?.[0], t = ch?.delta?.content || '';
-            if (t){
-              if (!prog.tFirst) prog.tFirst = performance.now();
-              full += t; prog.chars = visibleChars(full);
-              $('output').textContent = full; updateStats(full); setStatus(`${used} ရေးနေတယ်…`);
-              if (full.length === t.length) refreshButtons();
-            }
-            if (ch?.finish_reason) finish = ch.finish_reason === 'length' ? 'MAX_TOKENS' : 'STOP';
-            continue;
-          }
-          if (j.promptFeedback?.blockReason) throw new Error('Gemini က ပိတ်လိုက်တယ်: ' + j.promptFeedback.blockReason);
-          const c = j.candidates?.[0];
-          const t = (c?.content?.parts||[]).filter(p => !p.thought).map(p => p.text||'').join('');
-          if (t){
-            if (!prog.tFirst) prog.tFirst = performance.now();
-            full += t; prog.chars = visibleChars(full);
-            $('output').textContent = full; updateStats(full); setStatus(`${used} ရေးနေတယ်…`);
-            if (full.length === t.length) refreshButtons();
-          }
-          if (c?.finishReason) finish = c.finishReason;
+      const routes = ds ? [null] : geminiRoutes(m);
+      if (!routes.length){ failModel(m, 429, 'key အားလုံး ဒီနေ့ quota ကုန်'); continue; }
+      let outcome = null;
+      for (let ai = 0; ai < routes.length; ai++){
+        const route = routes[ai];
+        let fast = $('fast').checked, r;
+        while (true){
+          r = ds
+            ? await fetch(deepseekUrl(), {
+                method:'POST', signal: controller.signal, headers: deepseekHeaders(),
+                body: JSON.stringify(Object.assign({model: m, stream: true, temperature: 0.8, max_tokens: 32768,
+                  messages:[{role:'user', content: promptDS}]}, fast ? {reasoning_effort: 'low'} : {}))
+              })
+            : await fetch(geminiRouteUrl(route, `/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent`, {alt: 'sse'}), {
+                method:'POST', signal: controller.signal, headers:{'Content-Type':'application/json'}, body: makeBody(fast)
+              });
+          if (r.status === 400 && fast){ fast = false; continue; }   // this model doesn't take the thinking setting
+          break;
         }
+        let err = null;
+        if (!r.ok){
+          let msg = r.status; try{ msg = (await r.json()).error.message }catch(e){}
+          err = {code: r.status, message: String(msg)};
+        } else {
+          if (tried.length) setStatus(`${m} က ဖတ်နေတယ်… (${tried.join(' · ')})`);
+          const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
+          reading: while (true){
+            const {value, done} = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, {stream:true});
+            let i;
+            while ((i = buf.indexOf('\n')) >= 0){
+              const line = buf.slice(0,i).trim(); buf = buf.slice(i+1);
+              if (!line.startsWith('data:')) continue;      // ": ping" keep-alive lines from the proxy
+              if (line === 'data: [DONE]') continue;
+              let j; try{ j = JSON.parse(line.slice(5)); }catch(e){ continue; }
+              if (j.error){ err = {code: +j.error.code, message: String(j.error.message || j.error.code)}; break reading; }
+              let t = '';
+              if (ds){                                        // DeepSeek (OpenAI-style) chunks
+                const ch = j.choices?.[0]; t = ch?.delta?.content || '';
+                if (ch?.finish_reason) finish = ch.finish_reason === 'length' ? 'MAX_TOKENS' : 'STOP';
+              } else {
+                if (j.promptFeedback?.blockReason) throw new Error('Gemini က ပိတ်လိုက်တယ်: ' + j.promptFeedback.blockReason);
+                const c = j.candidates?.[0];
+                t = (c?.content?.parts||[]).filter(p => !p.thought).map(p => p.text||'').join('');
+                if (c?.finishReason) finish = c.finishReason;
+              }
+              if (t){
+                if (!prog.tFirst) prog.tFirst = performance.now();
+                full += t; prog.chars = visibleChars(full);
+                $('output').textContent = full; updateStats(full); setStatus(`${used} ရေးနေတယ်…`);
+                if (full.length === t.length) refreshButtons();
+              }
+            }
+          }
+          // the stream ended without any words (connection dropped, or the model gave nothing)
+          if (!err && !full) err = {code: 502, message: finish ? `စာမထွက် (${finish})` : 'ချိတ်ဆက်မှု ပြတ်သွား'};
+        }
+        if (!err){ outcome = 'ok'; break; }
+        if (full) throw new Error(`ရေးနေတုန်း ပြတ်သွားတယ် (${err.message}) — ရသလောက် အပေါ်မှာ ရှိတယ်`);
+        if (ds && [401, 402].includes(err.code)) err = {code: 429, message: err.code === 401 ? 'DeepSeek key မထည့်ရသေး/မှား' : 'DeepSeek ငွေမလောက်'};
+        if (!ds){
+          // this key is used up for this model today, or the key itself is wrong → next key, same model
+          const badKey = [400, 401, 403].includes(err.code) && /api key|api_key|permission|denied|not valid/i.test(err.message);
+          if (err.code === 429 || badKey){
+            badKey ? markBadKey(route) : markQuota(route, m);
+            if (ai < routes.length - 1){ setStatus(`${m}: ${keyTag(route)} ${badKey ? 'key မှား' : 'quota ကုန်'} — နောက် key နဲ့ ပြန်ကြိုးစားနေတယ်…`); continue; }
+            if (badKey) err = {code: 429, message: 'key မှား'};
+          }
+        }
+        outcome = err; break;
       }
-      if (streamErr && ds && [401, 402].includes(+streamErr.code)) streamErr = {code: 429, message: +streamErr.code === 401 ? 'DeepSeek key မထည့်ရသေး/မှား' : 'DeepSeek ငွေမလောက်'};
-      // the stream ended without any words (connection dropped, or the model gave nothing): try the next model
-      if (!streamErr && !full) streamErr = {code: 502, message: finish ? `စာမထွက် (${finish})` : 'ချိတ်ဆက်မှု ပြတ်သွား'};
-      if (streamErr){
-        if (full) throw new Error(`ရေးနေတုန်း ပြတ်သွားတယ် (${streamErr.message || streamErr.code}) — ရသလောက် အပေါ်မှာ ရှိတယ်`);
-        failModel(m, streamErr.code, streamErr.message || streamErr.code); continue;
-      }
-      break;
+      if (outcome === 'ok') break;
+      failModel(m, outcome.code, outcome.message);
     }
     if (!full) throw new Error('ရလဒ် ဗလာ ပြန်လာတယ်' + (finish ? ` (${finish})` : ''));
     setStatus(finish === 'MAX_TOKENS' ? '⚠️ အရှည်ကန့်သတ်ချက်ပြည့်လို့ ဖြတ်သွားတယ် — အရှည်ကို လျှော့ပြီး ပြန်စမ်းပါ' : `ပြီးပါပြီ ✓ (${used})`, finish === 'MAX_TOKENS');
@@ -925,7 +975,7 @@ $('thumbBtn').onclick = async () => {
   const fromSubtitle = !hasOutput();
   const source = fromSubtitle ? subText : $('output').textContent.trim();
   if (!source) return $('thumbStatus').textContent = 'Subtitle (သို့) script အရင်ထည့်ပါ';
-  if (!$('apiKey').value.trim() && !proxy()) return $('thumbStatus').textContent = 'API key (သို့) Proxy လိုတယ်';
+  if (!geminiKeys().length && !proxy()) return $('thumbStatus').textContent = 'Gemini key (သို့) Proxy လိုတယ်';
   const ratio = $('thumbRatio').value;
   thumbBusy = true; refreshButtons(); $('thumbStatus').textContent = '';
   const tp = startSimpleProgress('t', fromSubtitle ? 'thumb_secs_sub' : 'thumb_secs', fromSubtitle ? 35 : 20, 'ဇာတ်လမ်းကိုဖတ်ပြီး ပုံ idea စဉ်းစားနေတယ်');
@@ -958,7 +1008,21 @@ $('thumbBtn').onclick = async () => {
 // Run one streaming Gemini call and return the whole text (streaming keeps the proxy connection alive).
 // Throws an Error with .code (HTTP status) when the model is busy, over quota, etc.
 async function geminiCollect(model, body){
-  const r = await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`, {alt:'sse'}), {
+  const fail = (code, msg) => Object.assign(new Error(msg || `HTTP ${code}`), {code});
+  const routes = geminiRoutes(model);
+  if (!routes.length) throw fail(429, 'key အားလုံး ဒီနေ့ quota ကုန်');
+  for (let ai = 0; ai < routes.length; ai++){
+    try{ return await geminiCollectVia(routes[ai], model, body); }
+    catch(e){
+      const badKey = [400, 401, 403].includes(e.code) && /api key|api_key|permission|denied|not valid/i.test(e.message);
+      if ((e.code === 429 || badKey) && ai < routes.length - 1){ badKey ? markBadKey(routes[ai]) : markQuota(routes[ai], model); continue; }
+      if (e.code === 429) markQuota(routes[ai], model);
+      throw e;
+    }
+  }
+}
+async function geminiCollectVia(route, model, body){
+  const r = await fetch(geminiRouteUrl(route, `/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`, {alt:'sse'}), {
     method:'POST', headers:{'Content-Type':'application/json'}, body
   });
   const fail = (code, msg) => Object.assign(new Error(msg || `HTTP ${code}`), {code});
@@ -973,7 +1037,7 @@ async function geminiCollect(model, body){
       const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
       if (!line.startsWith('data:')) continue;
       let j; try{ j = JSON.parse(line.slice(5)); }catch(e){ continue; }
-      if (j.error) throw fail(j.error.code, j.error.message);
+      if (j.error) throw fail(+j.error.code, j.error.message);
       out += (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
     }
   }
@@ -1456,6 +1520,7 @@ if (!isStandalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) $('iosTip').
 const last = store.get('last_output');
 if (last){ $('output').textContent = last; updateStats(last); }
 refreshButtons();
+showKeyList();
 </script>
 </body>
 </html>
