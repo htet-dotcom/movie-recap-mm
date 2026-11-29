@@ -172,6 +172,9 @@
       <div><label>ခုနှစ်</label><input id="year" placeholder="2026" inputmode="numeric"></div>
       <div><label>IMDB (ရှိရင်)</label><input id="imdb" placeholder="7.5" inputmode="decimal"></div>
     </div>
+    <label>ℹ️ ရုပ်ရှင်အချက်အလက် — Review မှာ သုံးမယ် (ဒါရိုက်တာ၊ သရုပ်ဆောင်၊ ထူးခြားချက်)</label>
+    <textarea id="movieInfo" rows="3" placeholder="ဥပမာ -&#10;Director: ...&#10;Stars: ... (ဘယ်ကားနဲ့ နာမည်ကြီးခဲ့လဲ)"></textarea>
+    <small class="hint" id="infoHint">သရုပ်ဆောင်နာမည်ကို IMDb ကနေ အလိုလို ဖြည့်ပေးမယ်။ ဒါရိုက်တာနဲ့ အခြားအချက်တွေ သိရင် ထပ်ရေးပါ — AI က ဒီမှာ ပါတာကို အမှန်အဖြစ် ယူမယ်။</small>
   </section>
 
   <!-- 3. Options -->
@@ -182,6 +185,12 @@
     <small class="hint" id="modelHint"></small>
     <div class="btns"><button class="ghost" id="loadModels" type="button">Model အသစ်တွေ ထပ်ရှာမယ်</button></div>
 
+    <label>Script အမျိုးအစား</label>
+    <div class="chips">
+      <label class="chip"><input type="radio" name="kind" value="review" checked><span>⭐ Movie Review — တိုတို၊ ကြည့်ချင်လာအောင်</span></label>
+      <label class="chip"><input type="radio" name="kind" value="recap"><span>🎬 Recap — ဇာတ်လမ်းပြန်ပြော</span></label>
+    </div>
+
     <label>အရှည်</label>
     <div class="chips" id="lengthChips">
       <label class="chip"><input type="radio" name="len" value="short" checked><span>TikTok တို (၁–၃ မိနစ်)</span></label>
@@ -190,10 +199,12 @@
       <label class="chip"><input type="radio" name="len" value="full"><span>အပြည့်အစုံ (၂၀ မိနစ်+)</span></label>
     </div>
 
+    <div id="endBox">
     <label>အဆုံးသတ်</label>
     <div class="chips">
       <label class="chip"><input type="radio" name="end" value="full" checked><span>ဇာတ်သိမ်းအထိ ပြော</span></label>
       <label class="chip"><input type="radio" name="end" value="tease"><span>အဆုံးမပြော၊ စိတ်ဝင်စားအောင် ချန်ထား</span></label>
+    </div>
     </div>
 
     <label>လေသံ</label>
@@ -204,7 +215,7 @@
       <option value="dark">သည်းထိတ်ရင်ဖို / ထူးဆန်းဆန်း</option>
     </select>
 
-    <label class="check"><input type="checkbox" id="timestamps" checked> ဗီဒီယိုဖြတ်ဖို့ အခန်းအချိန်မှတ် [00:12:30] တွေ ထည့်ပေး</label>
+    <label class="check" id="tsBox"><input type="checkbox" id="timestamps" checked> ဗီဒီယိုဖြတ်ဖို့ အခန်းအချိန်မှတ် [00:12:30] တွေ ထည့်ပေး</label>
     <label class="check"><input type="checkbox" id="fast" checked> ⚡ အမြန်ထုတ် — Gemini ရဲ့ စဉ်းစားချိန်ကို လျှော့မယ် (ပိုမြန်ပြီး အချိန်ကုန်လို့ ပြတ်တာ နည်းတယ်)</label>
     <label class="check"><input type="checkbox" id="hook" checked> အစမှာ ဆွဲဆောင်တဲ့ hook စာကြောင်း + ဗီဒီယိုခေါင်းစဉ် ထည့်ပေး</label>
 
@@ -404,7 +415,67 @@ const TONES = {
   dark:  'သည်းထိတ်ရင်ဖို၊ လျှို့ဝှက်ဆန်းကြယ်တဲ့ လေသံနဲ့ တဖြည်းဖြည်း တင်းမာလာအောင် ပြောပါ။'
 };
 
+/* ---------- Movie review (short teaser, not a recap) ---------- */
+const REVIEW_LEN = {
+  short:  {label:'၃၀–၆၀ စက္ကန့်', spec:'စာပိုဒ် ၃–၄ ပိုဒ်၊ မြန်မာစာ စာလုံးရေ ၄၀၀–၇၀၀ ခန့်'},
+  medium: {label:'၁–၂ မိနစ်',     spec:'စာပိုဒ် ၅–၆ ပိုဒ်၊ မြန်မာစာ စာလုံးရေ ၈၀၀–၁၂၀၀ ခန့်'},
+  long:   {label:'၂–၃ မိနစ်',     spec:'စာပိုဒ် ၆–၈ ပိုဒ်၊ မြန်မာစာ စာလုံးရေ ၁၅၀၀–၂၀၀၀ ခန့်'},
+  full:   {label:'၃–၅ မိနစ်',     spec:'စာပိုဒ် ၈–၁၀ ပိုဒ်၊ မြန်မာစာ စာလုံးရေ ၂၅၀၀–၃၀၀၀ ခန့်'}
+};
+const RECAP_LEN_LABEL = {short:'TikTok တို (၁–၃ မိနစ်)', medium:'အလယ် (၅–၇ မိနစ်)', long:'အရှည် (၁၀–၁၅ မိနစ်)', full:'အပြည့်အစုံ (၂၀ မိနစ်+)'};
+const scriptKind = () => document.querySelector('input[name=kind]:checked').value;
+function buildReviewPrompt(subText, forChat){
+  const lenKey = document.querySelector('input[name=len]:checked').value, rl = REVIEW_LEN[lenKey];
+  const title = $('title').value.trim() || '(နာမည်မသိ — SRT ကနေ ခန့်မှန်းပါ)';
+  const year = $('year').value.trim(), imdb = $('imdb').value.trim(), info = $('movieInfo').value.trim();
+  const hook = $('hook').checked, extra = $('extra').value.trim(), outro = $('outro').value.trim();
+  return `မင်းဟာ TikTok / Facebook / YouTube Shorts မှာ ရုပ်ရှင်တွေကို မြန်မာလို တိုတိုနဲ့ လိုရင်း review လုပ်ပြီး ပရိသတ်ကို "ဒီကား ကြည့်ရမယ်" ဖြစ်လာအောင် ဆွဲဆောင်တဲ့ နာမည်ကြီး movie reviewer တစ်ယောက်ဖြစ်တယ်။
+
+## လုပ်ရမယ့်အလုပ်
+ဒါ **ဇာတ်လမ်းပြန်ပြောတာ (recap) မဟုတ်ဘူး — movie review / teaser script** ပါ။ အောက်က SUBTITLE ကို ဖတ်ပြီး ရုပ်ရှင်ရဲ့ premise နဲ့ စိတ်ဝင်စားစရာ အချက် ၂–၃ ခုကိုပဲ ရွေးပြီး ကြည့်ချင်စိတ် ပေါ်လာအောင် ရေးပါ။ **အခန်းတိုင်း၊ ဇာတ်ကြောင်းအစဉ်လိုက် လုံးဝ မပြောရ။**
+
+## ရုပ်ရှင်
+- နာမည်: ${title}${year ? `\n- ခုနှစ်: ${year}` : ''}${imdb ? `\n- IMDB: ${imdb}` : ''}
+${info ? `- အချက်အလက် (ဒါကို အမှန်အဖြစ် ယူပါ):\n${info}` : '- အချက်အလက်: (မပေးထားဘူး)'}
+
+## Script ပုံစံ (ဒီအစဉ်အတိုင်း)
+1. ${hook ? 'အစမှာ "ခေါင်းစဉ်:" ဆိုပြီး ဆွဲဆောင်တဲ့ ဗီဒီယိုခေါင်းစဉ် တစ်ကြောင်း၊ ပြီးရင် ' : ''}ပထမ ၃ စက္ကန့်အတွင်း ဖမ်းစားမယ့် hook — ထူးဆန်းတဲ့ premise ဒါမှမဟုတ် မေးခွန်း စာကြောင်း ၁–၂ ကြောင်း။
+2. Premise — ဇာတ်လမ်းအစပိုင်း (ရုပ်ရှင်ရဲ့ ပထမ ၂၀–၂၅% လောက်) ကိုပဲ စာကြောင်း ၂–၄ ကြောင်းနဲ့ ပြောပါ။
+3. ဘာကြောင့် ကြည့်သင့်လဲ — အချက် ၂–၃ ခု၊ တစ်ခုကို စာကြောင်း ၁–၂ ကြောင်း: ဒါရိုက်တာ ဒါမှမဟုတ် မင်းသား/မင်းသမီး (အရင်က ဘယ်ကားတွေနဲ့ နာမည်ကြီးခဲ့လဲ)၊ ရုပ်ရှင်အမျိုးအစားနဲ့ ခံစားရမယ့် အရသာ၊ ထူးခြားတဲ့ idea / effect / သရုပ်ဆောင်မှု / အခန်း (spoiler မပါဘဲ)။
+4. ဘယ်လိုလူတွေ ကြိုက်မလဲ — စာကြောင်း တစ်ကြောင်း။
+5. ${outro ? `ဒီကြော်ငြာစာကို **စာလုံးမပြောင်းဘဲ အတိအကျ** နောက်ဆုံးစာပိုဒ်အဖြစ် ထည့်ပါ: "${outro}"` : 'ကြည့်ဖို့ တိုက်တွန်းတဲ့ စာကြောင်းတစ်ကြောင်းနဲ့ ပိတ်ပါ။'}
+
+## အရှည်
+- **${rl.spec}** (အသံထွက်ဖတ်ရင် ${rl.label}) — ဒီထက် မပိုပါစေနဲ့။
+
+## အချက်အလက် တိကျမှု (အရေးကြီးဆုံး)
+- ဒါရိုက်တာ၊ သရုပ်ဆောင်၊ သူတို့ရဲ့ အရင်ကားတွေ၊ ဆု၊ ဝင်ငွေ စတာတွေကို အပေါ်က "အချက်အလက်" မှာ ပါတာ ဒါမှမဟုတ် မင်း **သေချာပေါက် သိတာ** ကိုပဲ ပြောပါ။ မသေချာရင် လုံးဝ မပြောပါနဲ့ — နာမည်၊ ကားနာမည်၊ ဆု၊ ကိန်းဂဏန်း မဖန်တီးရ။ မသိရင် ရုပ်ရှင်ရဲ့ idea နဲ့ ခံစားချက်ကိုပဲ ရောင်းပါ။
+- IMDB rating ပေးထားရင် ထည့်ပြောလို့ရတယ်။
+
+## Spoiler လုံးဝ မပါရ
+- Twist၊ climax၊ ဇာတ်သိမ်း၊ ဘယ်သူ သေ/ရှင်၊ လျှို့ဝှက်ချက် မပြောရ။ ပထမ ၂၅% ကျော်တဲ့ ဖြစ်ရပ်တွေကို "…ဆိုတာ ကိုယ်တိုင်ကြည့်မှ သိရမယ်" လို အရိပ်အမြွက်ပဲ ပေးပါ။
+
+## လေသံ
+${TONES[$('tone').value]}
+
+## စည်းကမ်းများ
+1. **မြန်မာ အပြောစကား** (Unicode) နဲ့ရေးပါ။ စာစကား ("သည်"၊ "၏"၊ "သော") နဲ့ "သင်/သင့်" မသုံးပါနဲ့။ စာကြောင်းဆုံးတိုင်း "ပါတယ်" မသုံးဘဲ "တယ်"၊ "လိုက်တယ်"၊ "တော့တယ်" ပြောင်းသုံးပါ။
+2. အသံထွက်ဖတ်မယ့် script ဖြစ်လို့ စာကြောင်းတိုတို၊ အရှိန်မြန်မြန်။ ကွင်း၊ emoji၊ bullet၊ markdown (** # -)၊ အချိန်မှတ် [00:00:00] မထည့်ပါနဲ့။
+3. ရုပ်ရှင်နာမည်ကို အင်္ဂလိပ်လို ထားလို့ရတယ်။ လူနာမည်တွေကို မြန်မာအသံထွက်နဲ့ ရေးပါ။ တခြား အင်္ဂလိပ်စကားလုံး မသုံးပါနဲ့။
+4. "ကဲ"၊ "ဒီမှာတင် မထင်မှတ်တာက"၊ "ဆိုတော့" လို ဖြည့်စကား၊ "Follow/Like/Share" တောင်းတာ မထည့်ပါနဲ့။
+${extra ? `\n## ထပ်ဖြည့်ညွှန်ကြားချက်\n${extra}\n` : ''}
+## SUBTITLE (ဇာတ်လမ်းကို နားလည်ဖို့ပဲ — အကုန်ပြန်မပြောရ)
+${subText}
+${forChat ? `
+## ⚠️ ရေးခါနီး ပြန်ဖတ်ပါ
+- Movie review script ကိုပဲ ထုတ်ပေးပါ (မိတ်ဆက်စကား၊ ရှင်းပြချက်၊ markdown မပါ)။ ${rl.spec}။
+- ဇာတ်လမ်းအစဉ်လိုက် မပြောရ၊ spoiler မပါရ။ မသေချာတဲ့ ဒါရိုက်တာ/သရုပ်ဆောင်/ကားနာမည် မဖန်တီးရ။
+${outro ? `- နောက်ဆုံးစာပိုဒ်: "${outro}"` : ''}
+` : ''}`;
+}
+
 function buildPrompt(subText, forChat = false){
+  if (scriptKind() === 'review') return buildReviewPrompt(subText, forChat);
   const len = LENGTHS[document.querySelector('input[name=len]:checked').value];
   const endFull = document.querySelector('input[name=end]:checked').value === 'full';
   const title = $('title').value.trim() || '(နာမည်မသိ — SRT ထဲက အကြောင်းအရာကနေ ခန့်မှန်းပါ)';
@@ -570,6 +641,17 @@ $('clearKeys').onclick = () => {
 // Gemini URL for one-off calls (model list): first available key, else the proxy
 function geminiUrl(path, params = {}){ return geminiRouteUrl(geminiKeys()[0] || (proxy() ? 'proxy' : ''), path, params); }
 
+function applyKind(){
+  const review = scriptKind() === 'review';
+  $('endBox').hidden = review; $('tsBox').hidden = review;
+  document.querySelectorAll('input[name=len]').forEach(r => {
+    r.nextElementSibling.textContent = review ? REVIEW_LEN[r.value].label : RECAP_LEN_LABEL[r.value];
+  });
+}
+if (store.get('script_kind')) document.querySelector(`input[name=kind][value=${store.get('script_kind')}]`)?.click();
+document.querySelectorAll('input[name=kind]').forEach(r => r.addEventListener('change', () => { store.set('script_kind', scriptKind()); applyKind(); }));
+applyKind();
+
 const DEFAULT_OUTRO = 'ဒီဇာတ်ကားကို မြန်မာစာတန်းထိုးနဲ့ အပြည့်အစုံ ကြည့်ချင်ရင်တော့ NovaMoviePro App၊ Telegram နဲ့ Website မှာ အခုပဲ ကြည့်လို့ရပါပြီ။';
 $('outro').value = store.get('outro_text') ?? DEFAULT_OUTRO;
 $('outro').addEventListener('change', e => store.set('outro_text', e.target.value.trim()));
@@ -676,6 +758,7 @@ function loadSubtitleText(name, raw, meta){
   const dur = fmt(cues[cues.length-1].sec);
   $('srtStat').innerHTML = `✓ <b>${esc(name)}</b> — စာကြောင်း ${cues.length} ကြောင်း၊ ကြာချိန် ~${dur}`;
   if (meta){ $('title').value = meta.title || $('title').value; if (meta.year) $('year').value = meta.year; return true; }
+  setTimeout(lookupMovieInfo, 0);   // file added by hand: find the cast on IMDb
   if (!$('title').value){
     // guess title from file name: "Clayface.2026.1080p.WEB" -> "Clayface", 2026
     const m = fileName.replace(/[._]/g,' ').match(/^(.*?)\s*\(?((?:19|20)\d{2})\)?/);
@@ -683,6 +766,30 @@ function loadSubtitleText(name, raw, meta){
     else $('title').value = fileName.replace(/[._]/g,' ');
   }
   return true;
+}
+
+/* ---------- ℹ️ movie info: cast from IMDb (only fills an empty or auto-filled box) ---------- */
+$('movieInfo').addEventListener('input', () => { $('movieInfo').dataset.auto = ''; });
+function fillMovieInfo(m){
+  const box = $('movieInfo');
+  if (box.value.trim() && box.dataset.auto !== '1') return;      // keep what the user wrote
+  const lines = [];
+  if (m.stars) lines.push(`Stars: ${m.stars}`);
+  if (m.kind) lines.push(`Type: ${m.kind}${m.year ? ` (${m.year})` : ''}`);
+  if (m.id) lines.push(`IMDb: ${m.id}`);
+  if (!lines.length) return;
+  box.value = lines.join('\n') + '\nDirector: ';
+  box.dataset.auto = '1';
+}
+async function lookupMovieInfo(){
+  const title = $('title').value.trim(), year = $('year').value.trim();
+  if (!title) return;
+  try{
+    const list = await imdbLookup(title);
+    const m = list.find(x => year && String(x.year) === year && x.title.toLowerCase() === title.toLowerCase())
+           || list.find(x => year && String(x.year) === year) || list[0];
+    if (m) fillMovieInfo(m);
+  }catch(e){}
 }
 
 // copy prompt
@@ -694,7 +801,7 @@ $('copyPrompt').onclick = async () => {
 
 // generate (streaming)
 /* ---------- progress bar: % + time left, learned from earlier runs ---------- */
-const DEFAULT_TARGET = {short:2600, medium:6500, long:12000, full:17000};   // visible chars (no spaces)
+const DEFAULT_TARGET = {short:2600, medium:6500, long:12000, full:17000, r_short:700, r_medium:1200, r_long:2000, r_full:3000};   // visible chars (no spaces)
 function genStats(){ try{ return JSON.parse(store.get('gen_stats') || '{}') }catch(e){ return {} } }
 const visibleChars = t => t.replace(/\[\d{2}:\d{2}:\d{2}\]/g,'').replace(/\s/g,'').length;
 function fmtDur(sec){
@@ -773,7 +880,7 @@ $('go').onclick = async () => {
   setStatus(`${model} က ဇာတ်လမ်းတစ်ခုလုံး ဖတ်နေတယ်… (ရုပ်ရှင်ရှည်ရင် ခဏစောင့်ရမယ်)`);
   controller = new AbortController();
   let full = '', ok = false;
-  const prog = startProgress(prompt.length, document.querySelector('input[name=len]:checked').value);
+  const prog = startProgress(prompt.length, (scriptKind() === 'review' ? 'r_' : '') + document.querySelector('input[name=len]:checked').value);
   try{
     // Try the chosen model; if it's busy, over quota, gone or timed out before writing anything,
     // move on to the next model. Errors can come as an HTTP status or (through the proxy) as an SSE "error" event.
@@ -1322,7 +1429,7 @@ async function imdbLookup(q){
   const first = (q.match(/[a-z0-9]/i)?.[0] || 'x').toLowerCase();
   const j = await callService('imdb', `/suggestion/${first}/${encodeURIComponent(q.toLowerCase())}.json`);
   return (j.d || []).filter(d => /^tt/.test(d.id)).map(d => ({
-    id: d.id, title: d.l, year: d.y || '', kind: d.q || '', tv: /tv ?(series|mini)/i.test(d.q || d.qid || ''),
+    id: d.id, title: d.l, year: d.y || '', kind: d.q || '', stars: d.s || '', tv: /tv ?(series|mini)/i.test(d.q || d.qid || ''),
     poster: d.i?.imageUrl ? d.i.imageUrl.replace(/\._V1_.*?\./, '._V1_UX80.') : ''
   }));
 }
@@ -1421,6 +1528,7 @@ function renderSubs(){
 
 async function pickMovie(m){
   picked = m;
+  fillMovieInfo(m);
   $('movieList').innerHTML = '';
   const b = document.createElement('div'); b.className = 'stat';
   b.innerHTML = `🎬 <b>${esc(m.title)}</b> ${m.year ? `(${esc(m.year)})` : ''} — subtitle ရှာနေတယ်… <a href="#" id="backToMovies">ပြန်ရွေး</a>`;
