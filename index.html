@@ -87,6 +87,7 @@
   .qrrow{display:flex;gap:12px;align-items:center;margin-top:12px}
   .qrrow img{width:64px;height:64px;background:#fff;border-radius:8px;padding:4px;flex:none}
   .qrrow button{padding:7px 12px;font-size:.85rem;margin-top:4px}
+  #vOut{width:100%;max-height:70vh;border-radius:10px;margin-top:12px;background:#000}
   #wmCanvas{width:100%;border-radius:10px;margin-top:12px;border:1px solid var(--line)}
   .divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin:14px 0 8px}
   .divider::before,.divider::after{content:"";flex:1;border-top:1px solid var(--line)}
@@ -278,6 +279,42 @@
     </div>
     <canvas id="wmCanvas" hidden></canvas>
     <div class="btns"><button id="wmSave" type="button" disabled>💾 ပုံ save</button></div>
+  </section>
+
+  <!-- 6. Video: photo + voice-over -->
+  <section class="card">
+    <h2>⑥ Video ထုတ်မယ် (ပုံ + အသံ)</h2>
+    <small class="hint">④ က script ကို အပြင်မှာ text-to-speech နဲ့ အသံဖိုင်လုပ်ပြီး ဒီမှာထည့်ပါ။ ပုံနဲ့ပေါင်းပြီး MP4 video ထုတ်ပေးမယ်။</small>
+
+    <label>🎙️ အသံဖိုင် (mp3 / m4a / wav)</label>
+    <div class="drop" id="vAudioDrop">🎙️ အသံဖိုင်ကို ဒီမှာ နှိပ်ပြီးရွေး
+      <input type="file" id="vAudio" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" hidden>
+    </div>
+    <div class="stat" id="vAudioStat"></div>
+
+    <label>🖼️ ပုံ</label>
+    <div class="chips">
+      <label class="chip"><input type="radio" name="vImgSrc" value="wm" checked><span>⑤ က QR ကပ်ထားတဲ့ပုံ</span></label>
+      <label class="chip"><input type="radio" name="vImgSrc" value="file"><span>ပုံအသစ် ရွေးမယ်</span></label>
+    </div>
+    <div class="drop" id="vImgDrop" hidden>🖼️ ပုံကို ဒီမှာ နှိပ်ပြီးရွေး
+      <input type="file" id="vImg" accept="image/*" hidden>
+    </div>
+    <div class="stat" id="vImgStat"></div>
+
+    <label class="check"><input type="checkbox" id="vZoom" checked> ပုံကို တဖြည်းဖြည်း zoom ဝင်သွားစေမယ် (ပိုသက်ဝင်အောင်)</label>
+
+    <div class="btns">
+      <button id="vMake" type="button" disabled>🎬 Video ထုတ်မယ်</button>
+      <button class="ghost" id="vStop" type="button" disabled>ရပ်မယ်</button>
+    </div>
+    <div id="vprog" class="prog" hidden>
+      <div class="bar"><span id="vprogBar"></span></div>
+      <div class="ptext"><b id="vprogPct">0%</b><span id="vprogEta"></span></div>
+    </div>
+    <div class="stat" id="vStatus"></div>
+    <video id="vOut" controls playsinline hidden></video>
+    <div class="btns"><button id="vSave" type="button" disabled>💾 Video save</button></div>
   </section>
 
 </main>
@@ -931,6 +968,124 @@ $('wmSave').onclick = () => {
   }, 'image/jpeg', 0.93);
 };
 loadQr();
+
+/* ---------- ⑥ video: still image + voice-over → MP4 (recorded in the browser, real time) ---------- */
+let vAudioFile = null, vImgEl = null, vRec = null, vBlob = null, vUrl = '';
+const vChosenSrc = () => document.querySelector('input[name=vImgSrc]:checked').value;
+function vImageReady(){
+  if (vChosenSrc() === 'wm') return !$('wmCanvas').hidden ? $('wmCanvas') : null;
+  return vImgEl;
+}
+function vRefresh(){
+  const img = vImageReady();
+  $('vImgDrop').hidden = vChosenSrc() !== 'file';
+  $('vImgStat').textContent = img ? `✓ ပုံ ${img.width || img.naturalWidth}×${img.height || img.naturalHeight}`
+    : (vChosenSrc() === 'wm' ? '⑤ မှာ Gemini ပုံကို QR ကပ်ပြီးမှ ရမယ် (ဒါမှမဟုတ် "ပုံအသစ် ရွေးမယ်")' : 'ပုံ ရွေးပါ');
+  $('vMake').disabled = !(vAudioFile && img) || !!vRec;
+}
+document.querySelectorAll('input[name=vImgSrc]').forEach(r => r.onchange = vRefresh);
+$('vAudioDrop').onclick = () => $('vAudio').click();
+$('vAudio').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  vAudioFile = f;
+  const a = new Audio(URL.createObjectURL(f));
+  a.onloadedmetadata = () => { $('vAudioStat').textContent = `✓ ${f.name} — ${fmt(a.duration).replace(/^00:/, '')}`; };
+  a.onerror = () => { $('vAudioStat').textContent = `✓ ${f.name}`; };
+  vRefresh();
+};
+$('vImgDrop').onclick = () => $('vImg').click();
+$('vImg').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const im = new Image(); im.onload = () => { vImgEl = im; vRefresh(); }; im.src = URL.createObjectURL(f);
+};
+// the ⑤ canvas changes when a picture is loaded there
+new MutationObserver(vRefresh).observe($('wmCanvas'), {attributes: true});
+
+function pickVideoType(){
+  // H.264 in MP4 first (what TikTok / Facebook / YouTube like best); Android Chrome has it, test browsers may not
+  const types = ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2',
+                 'video/mp4;codecs=avc1.640033,opus', 'video/mp4;codecs=avc1,opus', 'video/mp4',
+                 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+}
+
+$('vMake').onclick = async () => {
+  const img = vImageReady();
+  if (!img || !vAudioFile) return;
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return $('vStatus').textContent = 'ဒီ browser မှာ video ထုတ်လို့မရပါ — Chrome နဲ့ ဖွင့်ပါ';
+  const type = pickVideoType();
+  $('vStatus').textContent = 'အသံဖိုင် ဖတ်နေတယ်…';
+  let ac;
+  try{
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await ac.decodeAudioData(await vAudioFile.arrayBuffer());
+    // video size: the picture's shape, max 1080 on the short side, even numbers
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const k = Math.min(1, 1080 / Math.min(iw, ih));
+    const W = Math.round(iw * k / 2) * 2, H = Math.round(ih * k / 2) * 2;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const zoom = $('vZoom').checked, dur = buf.duration;
+    const draw = t => {
+      const z = zoom ? 1 + 0.08 * Math.min(t / dur, 1) : 1;      // slow push-in over the whole video
+      const w = W * z, h = H * z;
+      x.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    };
+    draw(0);
+    const stream = c.captureStream(30);
+    const dest = ac.createMediaStreamDestination();
+    const src = ac.createBufferSource(); src.buffer = buf; src.connect(dest);
+    stream.addTrack(dest.stream.getAudioTracks()[0]);
+    const chunks = [];
+    vRec = new MediaRecorder(stream, {mimeType: type || undefined, videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000});
+    vRec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const done = new Promise(r => vRec.onstop = r);
+    vRec.start(1000);
+    const t0 = ac.currentTime + 0.05;
+    src.start(t0);
+    src.onended = () => { if (vRec && vRec.state !== 'inactive') vRec.stop(); };
+    $('vMake').disabled = true; $('vStop').disabled = false; $('vSave').disabled = true; $('vOut').hidden = true;
+    $('vprog').hidden = false; $('vprog').classList.remove('done');
+    $('vStatus').textContent = 'Video ထုတ်နေတယ် — ပြီးတဲ့အထိ ဒီ screen ကို မပိတ်ပါနဲ့၊ ဖုန်း screen မငြိမ်းပါစေနဲ့';
+    let wake = null; try{ wake = await navigator.wakeLock?.request('screen'); }catch(e){}
+    const tick = setInterval(() => {
+      const t = Math.max(0, ac.currentTime - t0);
+      draw(t);
+      const pct = Math.min(99, t / dur * 100);
+      $('vprogBar').style.width = pct.toFixed(1) + '%'; $('vprogPct').textContent = Math.floor(pct) + '%';
+      $('vprogEta').textContent = `Video ထုတ်နေတယ် · ~${fmtDur(Math.max(dur - t, 1))} ကျန်`;
+    }, 1000 / 30);
+    await done;
+    clearInterval(tick); try{ wake && wake.release(); }catch(e){}
+    const stopped = vRec._stopped; vRec = null;
+    vBlob = new Blob(chunks, {type: (type || 'video/webm').split(';')[0]});
+    if (vUrl) URL.revokeObjectURL(vUrl);
+    vUrl = URL.createObjectURL(vBlob);
+    $('vOut').src = vUrl; $('vOut').hidden = false; $('vSave').disabled = false;
+    $('vprogBar').style.width = '100%'; $('vprogPct').textContent = stopped ? $('vprogPct').textContent : '100%';
+    $('vprogEta').textContent = stopped ? 'ရပ်လိုက်ပြီ (ရသလောက် ထွက်တယ်)' : `ပြီးပြီ · ${fmtDur(dur)} video`;
+    if (!stopped) $('vprog').classList.add('done');
+    const isMp4 = vBlob.type === 'video/mp4', h264 = /avc1/.test(type);
+    $('vStatus').textContent = `✓ ${isMp4 ? 'MP4' : 'WebM'}${h264 ? ' (H.264)' : ''} · ${(vBlob.size / 1048576).toFixed(1)} MB` +
+      (h264 ? '' : ' — ဒီ browser က H.264 MP4 မထုတ်ပေးနိုင်ဘူး။ TikTok/Facebook မှာ တင်မရရင် CapCut ထဲထည့်ပြီး ပြန် export လုပ်ပါ');
+  }catch(e){
+    $('vStatus').textContent = 'Video မထုတ်နိုင်ပါ: ' + e.message;
+    if (vRec && vRec.state !== 'inactive') try{ vRec.stop(); }catch(_){}
+    vRec = null;
+  }finally{
+    try{ ac && ac.close(); }catch(e){}
+    $('vStop').disabled = true; vRefresh();
+  }
+};
+$('vStop').onclick = () => { if (vRec && vRec.state !== 'inactive'){ vRec._stopped = true; vRec.stop(); } };
+$('vSave').onclick = () => {
+  if (!vBlob) return;
+  const name = ($('title').value.trim() || 'movie-recap').replace(/[\\/:*?"<>|]+/g, ' ');
+  const a = document.createElement('a'); a.href = vUrl;
+  a.download = `${name}_recap.${vBlob.type === 'video/mp4' ? 'mp4' : 'webm'}`;
+  document.body.appendChild(a); a.click(); a.remove();
+};
+vRefresh();
 
 async function copyText(t){
   try{ await navigator.clipboard.writeText(t) }
