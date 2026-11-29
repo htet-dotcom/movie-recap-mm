@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie Recap MM — SRT ကနေ မြန်မာဇာတ်လမ်းအကျဉ်း</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#120a0b; --card:#1d1214; --line:#3a2427; --text:#f3e9ea; --muted:#b59ea1;
+    --accent:#e0313b; --accent2:#ff6b5a; --ok:#3ecf8e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"Noto Sans Myanmar","Padauk","Myanmar Text",system-ui,sans-serif;line-height:1.7}
+  header{padding:20px 16px 8px;text-align:center}
+  header h1{margin:0;font-size:1.35rem;letter-spacing:.3px}
+  header h1 span{color:var(--accent)}
+  header p{margin:4px 0 0;color:var(--muted);font-size:.9rem}
+  main{max-width:760px;margin:0 auto;padding:8px 14px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+  .card h2{margin:0 0 10px;font-size:1rem;color:var(--accent2)}
+  label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+  input,select,textarea{width:100%;background:#0d0708;color:var(--text);border:1px solid var(--line);
+    border-radius:10px;padding:10px 12px;font:inherit;font-size:.95rem}
+  textarea{resize:vertical}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>*{flex:1 1 160px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 16px;
+    font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;cursor:pointer;color:var(--muted)}
+  .drop.hover{border-color:var(--accent);color:var(--text)}
+  .stat{font-size:.82rem;color:var(--muted);margin-top:8px}
+  .stat b{color:var(--ok)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{position:relative}
+  .chip input{position:absolute;opacity:0}
+  .chip span{display:inline-block;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:.88rem;cursor:pointer}
+  .chip input:checked+span{background:var(--accent);border-color:var(--accent)}
+  .check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:.9rem}
+  .check input{width:auto}
+  #output{white-space:pre-wrap;min-height:120px;font-size:1.02rem;line-height:1.95}
+  #status{font-size:.85rem;color:var(--muted);margin-top:8px;min-height:1.2em}
+  #status.err{color:#ff8080}
+  small.hint{color:var(--muted);font-size:.78rem}
+  a{color:var(--accent2)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Movie Recap <span>MM</span></h1>
+  <p>SRT ဖိုင်ပေး → Gemini က အစအဆုံးဖတ် → မြန်မာလို ဇာတ်လမ်းပြော script ထုတ်ပေး</p>
+</header>
+<main>
+
+  <!-- 1. API -->
+  <section class="card">
+    <h2>① Gemini API Key</h2>
+    <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off">
+    <small class="hint">Key ကို မင်းရဲ့ browser ထဲမှာပဲ သိမ်းထားတယ်။ ဘယ် server ကိုမှ မပို့ဘူး (Google ဆီပဲ တိုက်ရိုက်သွားတယ်)။
+      Key မရှိသေးရင် <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> မှာ ယူပါ။</small>
+    <div class="row">
+      <div>
+        <label>Model</label>
+        <select id="model"><option value="gemini-3.5-flash">gemini-3.5-flash</option></select>
+      </div>
+    </div>
+    <div class="btns"><button class="ghost" id="loadModels">Model စာရင်း ဆွဲယူမယ်</button></div>
+  </section>
+
+  <!-- 2. SRT -->
+  <section class="card">
+    <h2>② ရုပ်ရှင် SRT ဖိုင်</h2>
+    <div class="drop" id="drop">📄 .srt ဖိုင်ကို ဒီမှာ နှိပ်ပြီးရွေး (သို့) ဆွဲထည့်ပါ
+      <input type="file" id="file" accept=".srt,.txt,.vtt" hidden>
+    </div>
+    <div class="stat" id="srtStat"></div>
+    <div class="row">
+      <div><label>ရုပ်ရှင်နာမည်</label><input id="title" placeholder="ဥပမာ Clayface"></div>
+      <div><label>ခုနှစ်</label><input id="year" placeholder="2026" inputmode="numeric"></div>
+      <div><label>IMDB (ရှိရင်)</label><input id="imdb" placeholder="7.5" inputmode="decimal"></div>
+    </div>
+  </section>
+
+  <!-- 3. Options -->
+  <section class="card">
+    <h2>③ Script ပုံစံ</h2>
+    <label>အရှည်</label>
+    <div class="chips" id="lengthChips">
+      <label class="chip"><input type="radio" name="len" value="short" checked><span>TikTok တို (၁–၃ မိနစ်)</span></label>
+      <label class="chip"><input type="radio" name="len" value="medium"><span>အလယ် (၅–၇ မိနစ်)</span></label>
+      <label class="chip"><input type="radio" name="len" value="long"><span>အရှည် (၁၀–၁၅ မိနစ်)</span></label>
+      <label class="chip"><input type="radio" name="len" value="full"><span>အပြည့်အစုံ (၂၀ မိနစ်+)</span></label>
+    </div>
+
+    <label>အဆုံးသတ်</label>
+    <div class="chips">
+      <label class="chip"><input type="radio" name="end" value="full" checked><span>ဇာတ်သိမ်းအထိ ပြော</span></label>
+      <label class="chip"><input type="radio" name="end" value="tease"><span>အဆုံးမပြော၊ စိတ်ဝင်စားအောင် ချန်ထား</span></label>
+    </div>
+
+    <label>လေသံ</label>
+    <select id="tone">
+      <option value="hype">စိတ်လှုပ်ရှားဖွယ် ပြောပြသူ (TikTok recap ပုံစံ)</option>
+      <option value="calm">တည်ငြိမ်ပြီး ဇာတ်ကြောင်းပြောပုံစံ</option>
+      <option value="funny">ဟာသနှောပြီး ပေါ့ပေါ့ပါးပါး</option>
+      <option value="dark">သည်းထိတ်ရင်ဖို / ထူးဆန်းဆန်း</option>
+    </select>
+
+    <label class="check"><input type="checkbox" id="timestamps" checked> ဗီဒီယိုဖြတ်ဖို့ အခန်းအချိန်မှတ် [00:12:30] တွေ ထည့်ပေး</label>
+    <label class="check"><input type="checkbox" id="hook" checked> အစမှာ ဆွဲဆောင်တဲ့ hook စာကြောင်း + ဗီဒီယိုခေါင်းစဉ် ထည့်ပေး</label>
+
+    <label>ထပ်ဖြည့်ညွှန်ကြားချက် (မဖြည့်လည်းရ)</label>
+    <textarea id="extra" rows="2" placeholder="ဥပမာ - ဇာတ်ကောင်နာမည်တွေကို အင်္ဂလိပ်လိုပဲထား / ဇာတ်လိုက်ကို 'ကောင်လေး' လို့ခေါ်"></textarea>
+
+    <div class="btns">
+      <button id="go">✨ မြန်မာဇာတ်လမ်းအကျဉ်း ထုတ်မယ်</button>
+      <button class="ghost" id="stop" disabled>ရပ်မယ်</button>
+      <button class="ghost" id="copyPrompt">Prompt ကို copy (Gemini app မှာသုံးဖို့)</button>
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <!-- 4. Output -->
+  <section class="card">
+    <h2>④ ရလဒ်</h2>
+    <div id="output">ဒီမှာ ပေါ်လာပါမယ်…</div>
+    <div class="stat" id="outStat"></div>
+    <div class="btns">
+      <button class="ghost" id="copyOut">Copy</button>
+      <button class="ghost" id="dlOut">.txt download</button>
+    </div>
+  </section>
+
+</main>
+
+<script>
+/* ---------- small helpers ---------- */
+const $ = id => document.getElementById(id);
+const store = {
+  get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } },
+  set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} }
+};
+function setStatus(msg, err=false){ $('status').textContent = msg; $('status').className = err ? 'err' : ''; }
+
+/* ---------- SRT parsing ---------- */
+// Turns an SRT/VTT into compact lines: "[hh:mm:ss] text"
+// Merges consecutive cues so the whole movie fits easily in Gemini's context.
+function parseSubtitles(raw){
+  const text = raw.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const blocks = text.split(/\n\s*\n/);
+  const cues = [];
+  const timeRe = /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->/;
+  const shortTimeRe = /^(\d{1,2}):(\d{2})[,.](\d{1,3})\s*-->/; // vtt mm:ss.mmm
+  for (const b of blocks){
+    const lines = b.split('\n').map(s => s.trim()).filter(Boolean);
+    const ti = lines.findIndex(l => l.includes('-->'));
+    if (ti === -1) continue;
+    let sec = 0, m = lines[ti].match(timeRe);
+    if (m) sec = (+m[1])*3600 + (+m[2])*60 + (+m[3]);
+    else if ((m = lines[ti].match(shortTimeRe))) sec = (+m[1])*60 + (+m[2]);
+    else continue;
+    const body = lines.slice(ti+1).join(' ')
+      .replace(/<[^>]+>/g, '')          // <i>, <font>
+      .replace(/\{\\[^}]*\}/g, '')      // {\an8}
+      .replace(/\s+/g, ' ').trim();
+    if (!body) continue;
+    // drop subtitle-site ads
+    if (/opensubtitles|subscene|yify|www\.|\.com|\.org|sync(ed)? (and|&) correct/i.test(body)) continue;
+    cues.push({sec, body});
+  }
+  return cues;
+}
+function fmt(sec){
+  const h = String(Math.floor(sec/3600)).padStart(2,'0');
+  const m = String(Math.floor(sec%3600/60)).padStart(2,'0');
+  const s = String(Math.floor(sec%60)).padStart(2,'0');
+  return `${h}:${m}:${s}`;
+}
+function compact(cues){
+  // group cues into ~20s chunks -> one line each
+  const out = []; let cur = null;
+  for (const c of cues){
+    if (!cur || c.sec - cur.sec > 20){ cur = {sec:c.sec, parts:[]}; out.push(cur); }
+    if (cur.parts[cur.parts.length-1] !== c.body) cur.parts.push(c.body);
+  }
+  return out.map(g => `[${fmt(g.sec)}] ${g.parts.join(' ')}`).join('\n');
+}
+// Decode bytes: try UTF-8, fall back to windows-1252 if it looks broken
+async function readFileText(file){
+  const buf = await file.arrayBuffer();
+  let t = new TextDecoder('utf-8').decode(buf);
+  if ((t.match(/�/g)||[]).length > 20){
+    try { t = new TextDecoder('windows-1252').decode(buf) } catch(e){}
+  }
+  return t;
+}
+
+/* ---------- prompt ---------- */
+const LENGTHS = {
+  short:  {label:'TikTok/Reels အတို (၁–၃ မိနစ်)', words:'မြန်မာစာ စာလုံးရေ ၇၀၀–၁၅၀၀ ခန့် (အသံထွက်ဖတ်ရင် ၁–၃ မိနစ်)', detail:'အဓိကဇာတ်ကြောင်း အချက်အချာတွေကိုပဲ မြန်မြန်ဆန်ဆန် ပြောပါ။ ဘေးဇာတ်ကြောင်းတွေ ချန်ခဲ့ပါ။'},
+  medium: {label:'အလယ်အလတ် (၅–၇ မိနစ်)', words:'မြန်မာစာ စာလုံးရေ ၃၅၀၀–၅၀၀၀ ခန့်', detail:'အဓိကဇာတ်ကြောင်းနဲ့ အရေးကြီးတဲ့ အလှည့်အပြောင်းတွေ အားလုံးပါအောင် ပြောပါ။'},
+  long:   {label:'အရှည် (၁၀–၁၅ မိနစ်)', words:'မြန်မာစာ စာလုံးရေ ၇၀၀၀–၁၀၀၀၀ ခန့်', detail:'အခန်းတစ်ခန်းချင်းစီ အသေးစိတ်ပြောပါ။ ဇာတ်ကောင်တွေရဲ့ ခံစားချက်နဲ့ ဆက်ဆံရေးတွေကိုပါ ထည့်ပါ။'},
+  full:   {label:'အပြည့်အစုံ (၂၀ မိနစ်+)', words:'မြန်မာစာ စာလုံးရေ ၁၂၀၀၀ ကျော်', detail:'ရုပ်ရှင်တစ်ကားလုံးကို အစကနေ အဆုံးထိ အခန်းမကျန် အသေးစိတ် ပြန်ပြောပြပါ။'}
+};
+const TONES = {
+  hype:  'TikTok မှာ ရုပ်ရှင်ဇာတ်လမ်းပြောတဲ့ မြန်မာ content creator လို စိတ်လှုပ်ရှားဖွယ်၊ အားပါပါ၊ ပရိသတ်ကို တိုက်ရိုက်စကားပြောသလို ပြောပါ ("ကဲ…", "ဒီမှာတင် မထင်မှတ်တာက…", "ဘာဖြစ်သွားလဲဆိုတော့…" စတဲ့ အသုံးအနှုန်းမျိုး)။',
+  calm:  'တည်တည်ငြိမ်ငြိမ်၊ ပုံပြင်ပြောသူလို ချောချောမွေ့မွေ့ ပြောပါ။',
+  funny: 'ဟာသနှောပြီး ပေါ့ပေါ့ပါးပါး၊ ဇာတ်ကောင်တွေရဲ့ အပြုအမူကို ရယ်စရာ မှတ်ချက်လေးတွေနဲ့ ပြောပါ (ဇာတ်ကြောင်းအမှန်ကိုတော့ မပြောင်းပါနဲ့)။',
+  dark:  'သည်းထိတ်ရင်ဖို၊ လျှို့ဝှက်ဆန်းကြယ်တဲ့ လေသံနဲ့ တဖြည်းဖြည်း တင်းမာလာအောင် ပြောပါ။'
+};
+
+function buildPrompt(subText){
+  const len = LENGTHS[document.querySelector('input[name=len]:checked').value];
+  const endFull = document.querySelector('input[name=end]:checked').value === 'full';
+  const title = $('title').value.trim() || '(နာမည်မသိ — SRT ထဲက အကြောင်းအရာကနေ ခန့်မှန်းပါ)';
+  const year = $('year').value.trim();
+  const imdb = $('imdb').value.trim();
+  const ts = $('timestamps').checked;
+  const hook = $('hook').checked;
+  const extra = $('extra').value.trim();
+
+  return `မင်းဟာ TikTok / YouTube / Facebook မှာ နိုင်ငံခြားရုပ်ရှင်တွေကို မြန်မာလို ဇာတ်လမ်းပြန်ပြောပြတဲ့ (movie recap) နာမည်ကြီး content creator တစ်ယောက်ဖြစ်တယ်။
+
+## လုပ်ရမယ့်အလုပ်
+အောက်က SUBTITLE (SRT) တစ်ခုလုံးကို **အစကနေ အဆုံးထိ** သေချာဖတ်ပါ။ ဇာတ်ကောင်တွေ၊ ဆက်ဆံရေးတွေ၊ ဇာတ်ကြောင်းအလှည့်အပြောင်းတွေကို နားလည်အောင်လုပ်ပြီးမှ မြန်မာလို ဇာတ်လမ်းပြော voice-over script ကို ရေးပါ။
+
+## ရုပ်ရှင်
+- နာမည်: ${title}${year ? `\n- ခုနှစ်: ${year}` : ''}${imdb ? `\n- IMDB: ${imdb}` : ''}
+
+## Script အရှည်
+- ${len.label} — ${len.words}
+- ${len.detail}
+
+## လေသံ
+${TONES[$('tone').value]}
+
+## စည်းကမ်းများ
+1. **မြန်မာ အပြောစကား** (Unicode) နဲ့ရေးပါ။ စာစကား ("သည်"၊ "၏"၊ "၍"၊ "သော") မသုံးပါနဲ့။ "တယ်"၊ "ပါတယ်"၊ "လိုက်တာ"၊ "တော့" စတဲ့ ပြောစကားကိုသုံးပါ။
+2. ဒါက **အသံထွက်ဖတ်မယ့် script** ဖြစ်လို့ ဖတ်ရလွယ်တဲ့ စာကြောင်းတိုတိုတွေနဲ့ ရေးပါ။ ကွင်း ( )၊ emoji၊ bullet point၊ markdown သင်္ကေတ (** # -) မသုံးပါနဲ့။
+3. ဇာတ်ကောင်နာမည်တွေကို မြန်မာအသံထွက်နဲ့ရေးပါ (ဥပမာ John → ဂျွန်)။ နာမည်မပါတဲ့ ဇာတ်ကောင်ကို "ကောင်လေး"၊ "ကောင်မလေး"၊ "ဦးလေးကြီး" စသဖြင့် ခေါ်ပါ။
+4. Subtitle ကို ဘာသာပြန်ရုံ မလုပ်ပါနဲ့။ **ဇာတ်လမ်းကို ကိုယ့်စကားနဲ့ ပြန်ပြောပြ**ပါ။ အရေးကြီးတဲ့ dialogue တစ်ကြောင်းနှစ်ကြောင်းကိုပဲ "…လို့ ပြောလိုက်တယ်" ဆိုပြီး ထည့်ပါ။
+5. Subtitle မှာ ပါတဲ့အကြောင်းအရာနဲ့ ယုတ္တိရှိရှိ ခန့်မှန်းလို့ရတာကိုပဲ ပြောပါ။ မရှိတာ မဖန်တီးပါနဲ့။ မြင်ကွင်း (action) ကို dialogue ကနေ ခန့်မှန်းရရင် ယုတ္တိရှိသလောက်ပဲ ဖော်ပြပါ။
+6. ${endFull ? 'ဇာတ်သိမ်းပိုင်းနဲ့ twist တွေအားလုံးကို အဆုံးထိ ပြောပြပါ။' : 'ဇာတ်သိမ်းကို မပြောပါနဲ့။ climax မတိုင်ခင် "ဆက်ဖြစ်မှာက…" ဆိုပြီး ပရိသတ် စိတ်ဝင်စားအောင် ချန်ထားပြီး အဆုံးသတ်ပါ။'}
+${ts ? '7. ဗီဒီယိုတည်းဖြတ်ရလွယ်အောင် စာပိုဒ်တစ်ပိုဒ်ချင်းစီရဲ့ ရှေ့မှာ အဲ့ဒီအခန်း စတဲ့အချိန်ကို subtitle ထဲက အချိန်အတိုင်း [00:12:30] ပုံစံနဲ့ တစ်ကြောင်းတည်း ထည့်ပါ။' : '7. အချိန်မှတ် (timestamp) မထည့်ပါနဲ့။'}
+${hook ? '8. အစမှာ "ခေါင်းစဉ်:" ဆိုပြီး ဗီဒီယိုခေါင်းစဉ် ဆွဲဆောင်မှုရှိရှိ တစ်ကြောင်း၊ ပြီးရင် ပထမ ၃ စက္ကန့်အတွင်း ပရိသတ်ကို ဖမ်းစားနိုင်တဲ့ hook စာကြောင်း ၁–၂ ကြောင်းနဲ့ စပါ။' : '8. ဇာတ်လမ်းကို တိုက်ရိုက် စပါ။'}
+9. အဆုံးမှာ ရုပ်ရှင်အကြောင်း မှတ်ချက်တိုလေးနဲ့ "Follow လုပ်ထားဖို့ မမေ့နဲ့နော်" လိုမျိုး ပိတ်ပါ။
+${extra ? `\n## ထပ်ဖြည့်ညွှန်ကြားချက်\n${extra}\n` : ''}
+## SUBTITLE (အချိန် + စကားပြော)
+${subText}
+`;
+}
+
+/* ---------- state + UI wiring ---------- */
+let subText = '', fileName = 'recap', controller = null;
+
+$('apiKey').value = store.get('gemini_key') || '';
+$('apiKey').addEventListener('change', e => store.set('gemini_key', e.target.value.trim()));
+const savedModel = store.get('gemini_model');
+if (savedModel){ $('model').innerHTML = `<option>${savedModel}</option>`; }
+$('model').addEventListener('change', e => store.set('gemini_model', e.target.value));
+
+$('loadModels').onclick = async () => {
+  const key = $('apiKey').value.trim();
+  if (!key) return setStatus('API key အရင်ထည့်ပါ', true);
+  setStatus('Model စာရင်း ယူနေတယ်…');
+  try{
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(key)}`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message || r.status);
+    const names = (j.models||[])
+      .filter(m => (m.supportedGenerationMethods||[]).includes('generateContent'))
+      .map(m => m.name.replace('models/',''))
+      .filter(n => /^gemini/.test(n) && !/(embed|tts|image|live|audio|aqa|vision)/i.test(n))
+      .sort((a,b) => b.localeCompare(a, undefined, {numeric:true}));
+    if (!names.length) throw new Error('model မတွေ့ပါ');
+    const cur = $('model').value;
+    $('model').innerHTML = names.map(n => `<option ${n===cur?'selected':''}>${n}</option>`).join('');
+    store.set('gemini_model', $('model').value);
+    setStatus(`Model ${names.length} ခု ရပြီ ✓`);
+  }catch(e){ setStatus('Model စာရင်း မရပါ: ' + e.message, true); }
+};
+
+// file input
+const drop = $('drop');
+drop.onclick = () => $('file').click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('hover'); };
+drop.ondragleave = () => drop.classList.remove('hover');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('hover'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
+$('file').onchange = e => { if (e.target.files[0]) loadFile(e.target.files[0]); };
+
+async function loadFile(file){
+  const raw = await readFileText(file);
+  const cues = parseSubtitles(raw);
+  if (!cues.length){ $('srtStat').innerHTML = '⚠️ ဒီဖိုင်ထဲမှာ subtitle မတွေ့ပါ'; subText=''; return; }
+  subText = compact(cues);
+  fileName = file.name.replace(/\.[^.]+$/, '');
+  const dur = fmt(cues[cues.length-1].sec);
+  $('srtStat').innerHTML = `✓ <b>${file.name}</b> — စာကြောင်း ${cues.length} ကြောင်း၊ ကြာချိန် ~${dur}`;
+  if (!$('title').value){
+    // guess title from file name: "Clayface.2026.1080p.WEB" -> "Clayface", 2026
+    const m = fileName.replace(/[._]/g,' ').match(/^(.*?)\s*\(?((?:19|20)\d{2})\)?/);
+    if (m){ $('title').value = m[1].trim(); if (!$('year').value) $('year').value = m[2]; }
+    else $('title').value = fileName.replace(/[._]/g,' ');
+  }
+}
+
+// copy prompt
+$('copyPrompt').onclick = async () => {
+  if (!subText) return setStatus('SRT ဖိုင် အရင်ထည့်ပါ', true);
+  await copyText(buildPrompt(subText));
+  setStatus('Prompt copy ပြီးပြီ ✓ — Gemini app ထဲမှာ paste လုပ်လိုက်ပါ');
+};
+
+// generate (streaming)
+$('go').onclick = async () => {
+  const key = $('apiKey').value.trim();
+  const model = $('model').value.trim();
+  if (!key) return setStatus('API key အရင်ထည့်ပါ', true);
+  if (!subText) return setStatus('SRT ဖိုင် အရင်ထည့်ပါ', true);
+  store.set('gemini_key', key);
+
+  const prompt = buildPrompt(subText);
+  $('output').textContent = '';
+  $('outStat').textContent = '';
+  $('go').disabled = true; $('stop').disabled = false;
+  setStatus(`${model} က ဇာတ်လမ်းတစ်ခုလုံး ဖတ်နေတယ်… (ရုပ်ရှင်ရှည်ရင် ခဏစောင့်ရမယ်)`);
+  controller = new AbortController();
+  let full = '';
+  try{
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`, {
+      method:'POST', signal: controller.signal,
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        contents:[{role:'user', parts:[{text: prompt}]}],
+        generationConfig:{ temperature:0.8, maxOutputTokens:65536 }
+      })
+    });
+    if (!r.ok){
+      let msg = r.status; try{ msg = (await r.json()).error.message }catch(e){}
+      throw new Error(msg);
+    }
+    const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '', finish = '';
+    while (true){
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0){
+        const line = buf.slice(0,i).trim(); buf = buf.slice(i+1);
+        if (!line.startsWith('data:')) continue;
+        try{
+          const j = JSON.parse(line.slice(5));
+          const c = j.candidates?.[0];
+          const t = (c?.content?.parts||[]).filter(p => !p.thought).map(p => p.text||'').join('');
+          if (t){ full += t; $('output').textContent = full; updateStats(full); setStatus('ရေးနေတယ်…'); }
+          if (c?.finishReason) finish = c.finishReason;
+          if (j.promptFeedback?.blockReason) throw new Error('Gemini က ပိတ်လိုက်တယ်: ' + j.promptFeedback.blockReason);
+        }catch(e){ if (e.message.startsWith('Gemini')) throw e; }
+      }
+    }
+    if (!full) throw new Error('ရလဒ် ဗလာ ပြန်လာတယ်' + (finish ? ` (${finish})` : ''));
+    setStatus(finish === 'MAX_TOKENS' ? '⚠️ အရှည်ကန့်သတ်ချက်ပြည့်လို့ ဖြတ်သွားတယ် — အရှည်ကို လျှော့ပြီး ပြန်စမ်းပါ' : 'ပြီးပါပြီ ✓', finish === 'MAX_TOKENS');
+    store.set('last_output', full);
+  }catch(e){
+    if (e.name === 'AbortError') setStatus('ရပ်လိုက်ပြီ');
+    else setStatus('Error: ' + e.message, true);
+  }finally{
+    $('go').disabled = false; $('stop').disabled = true; controller = null;
+  }
+};
+$('stop').onclick = () => controller && controller.abort();
+
+function updateStats(t){
+  const chars = t.replace(/\[\d{2}:\d{2}:\d{2}\]/g,'').replace(/\s/g,'').length;
+  // Burmese voice-over is roughly ~550-650 characters per minute
+  const min = (chars / 600).toFixed(1);
+  $('outStat').textContent = `စာလုံးရေ ~${chars} · အသံထွက်ဖတ်ရင် ~${min} မိနစ်`;
+}
+
+async function copyText(t){
+  try{ await navigator.clipboard.writeText(t) }
+  catch(e){ const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); }
+}
+$('copyOut').onclick = async () => { await copyText($('output').textContent); setStatus('Copy ပြီးပြီ ✓'); };
+$('dlOut').onclick = () => {
+  const blob = new Blob([$('output').textContent], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `${fileName}_recap_mm.txt`; a.click(); URL.revokeObjectURL(a.href);
+};
+
+// restore last output
+const last = store.get('last_output');
+if (last){ $('output').textContent = last; updateStats(last); }
+</script>
+</body>
+</html>
