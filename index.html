@@ -225,11 +225,16 @@
     <label>ထပ်ဖြည့်ညွှန်ကြားချက် (မဖြည့်လည်းရ)</label>
     <textarea id="extra" rows="2" placeholder="ဥပမာ - ဇာတ်ကောင်နာမည်တွေကို အင်္ဂလိပ်လိုပဲထား / ဇာတ်လိုက်ကို 'ကောင်လေး' လို့ခေါ်"></textarea>
 
+    <div class="divider">🤖 နည်း ၁ — API နဲ့ app ထဲမှာ တန်းထုတ်မယ်</div>
     <div class="btns">
       <button id="go">✨ မြန်မာဇာတ်လမ်းအကျဉ်း ထုတ်မယ်</button>
       <button class="ghost" id="stop" disabled>ရပ်မယ်</button>
-      <button class="ghost" id="copyPrompt">Prompt ကို copy (Gemini app မှာသုံးဖို့)</button>
+    </div>
+    <div class="divider">💬 နည်း ၂ — Gemini app နဲ့ (API မသုံး)</div>
+    <small class="hint">① 📎 Prompt copy → ② Gemini app မှာ .srt ဖိုင် attach + paste → ③ ရလာတဲ့ script ကို copy → ④ အောက်က ④ ရလဒ်မှာ <b>📋 Gemini ကရတာ Paste</b> နှိပ်</small>
+    <div class="btns">
       <button class="ghost" id="copyFilePrompt" type="button">📎 Prompt copy (.srt ဖိုင် တွဲပို့ဖို့)</button>
+      <button class="ghost" id="copyPrompt">Prompt copy (subtitle စာသားပါ)</button>
     </div>
     <div id="prog" class="prog" hidden>
       <div class="bar"><span id="progBar"></span></div>
@@ -241,6 +246,11 @@
   <!-- 4. Output -->
   <section class="card">
     <h2>④ ရလဒ်</h2>
+    <div class="btns" style="margin-top:0"><button id="pasteOut" type="button">📋 Gemini ကရတာ Paste</button></div>
+    <div id="pasteBox" hidden>
+      <textarea id="pasteText" rows="8" placeholder="ဒီအကွက်ကို ဖိထားပြီး Paste လုပ်ပါ"></textarea>
+      <div class="btns"><button id="pasteOk" type="button">✓ ထည့်မယ်</button><button class="ghost" id="pasteCancel" type="button">မထည့်တော့ဘူး</button></div>
+    </div>
     <div id="output">ဒီမှာ ပေါ်လာပါမယ်…</div>
     <div class="stat" id="outStat"></div>
     <div class="btns">
@@ -263,7 +273,10 @@
           <option value="1:1">1:1 — Facebook post</option>
         </select></div>
     </div>
-    <div class="btns"><button id="thumbBtn" type="button">🖼️ Thumbnail prompt ရေးမယ်</button></div>
+    <div class="btns">
+      <button id="thumbBtn" type="button">🖼️ Thumbnail prompt ရေးမယ် (API)</button>
+      <button class="ghost" id="thumbAppPrompt" type="button">💬 Gemini app မှာ ပုံဆွဲခိုင်းဖို့ prompt copy</button>
+    </div>
     <div id="tprog" class="prog" hidden>
       <div class="bar"><span id="tprogBar"></span></div>
       <div class="ptext"><b id="tprogPct">0%</b><span id="tprogEta"></span></div>
@@ -1030,6 +1043,8 @@ function refreshButtons(){
   $('clearOut').disabled = !out || busy;
   $('polishPrompt').disabled = !out || busy;
   $('thumbBtn').disabled = !(out || subText) || busy || thumbBusy;   // works from the script, or straight from the subtitle
+  $('thumbAppPrompt').disabled = !(out || subText) || busy;
+  $('pasteOut').disabled = busy;
 }
 // ✨ copy a prompt that asks the Gemini app to polish the script in ④ (same facts, better Burmese)
 function buildPolishPrompt(script){
@@ -1061,6 +1076,63 @@ $('polishPrompt').onclick = async () => {
   if (!hasOutput()) return;
   await copyText(buildPolishPrompt($('output').textContent.trim()));
   setStatus('✨ Gemini prompt copy ပြီးပြီ — Gemini app မှာ paste လုပ်ပါ (Deeper analysis / Thinking ရွေးထားရင် ပိုကောင်းတယ်)');
+};
+
+/* ---------- ④ paste the script you got from the Gemini app ---------- */
+function cleanPasted(t){
+  return t.replace(/\r\n?/g, '\n')
+    .replace(/^```[\w-]*\n?|```\s*$/gm, '')          // code fences
+    .replace(/\*\*(.+?)\*\*/g, '$1')                   // **bold**
+    .replace(/^#{1,6}\s*/gm, '')                       // # headings
+    .replace(/\n{3,}/g, '\n\n').trim()
+    // drop an English intro line like "Here is the script:" before the Burmese text (timestamps are kept)
+    .replace(/^(?:(?![\u1000-\u109F])(?!\[\d{2}:\d{2}:\d{2}\])[^\n]*\n+)+(?=[\s\S]*[\u1000-\u109F])/, m => /[\u1000-\u109F]/.test(m) ? m : '')
+    .trim();
+}
+function setOutput(t){
+  $('output').textContent = t; updateStats(t);
+  store.set('last_output', t); resetThumb(); refreshButtons();
+  setStatus('✓ Script ထည့်ပြီးပြီ — ⑤ မှာ thumbnail prompt ယူလို့ရပြီ');
+}
+$('pasteOut').onclick = async () => {
+  let t = '';
+  try{ t = await navigator.clipboard.readText(); }catch(e){}
+  if (t && t.trim().length > 20){ setOutput(cleanPasted(t)); return; }
+  // clipboard not readable (permission) → paste by hand
+  $('pasteBox').hidden = false; $('pasteText').value = ''; $('pasteText').focus();
+};
+$('pasteOk').onclick = () => {
+  const t = cleanPasted($('pasteText').value);
+  if (!t) return;
+  $('pasteBox').hidden = true; setOutput(t);
+};
+$('pasteCancel').onclick = () => { $('pasteBox').hidden = true; };
+
+/* ---------- ⑤ 💬 prompt for the Gemini app to draw the thumbnail itself (no API) ---------- */
+function buildThumbAppPrompt(){
+  const ratio = $('thumbRatio').value, fromSubtitle = !hasOutput();
+  const source = fromSubtitle ? subText : $('output').textContent.trim();
+  const corner = CORNER_EN[$('wmCorner').value] || 'bottom-right';
+  const tl = thumbTextLine();
+  return `Read the ${fromSubtitle ? 'movie subtitle below (dialogue with timestamps — work out the story from it)' : 'Burmese movie-recap script below'} and then CREATE ONE ORIGINAL ${ratio === '9:16' ? 'vertical 9:16' : ratio === '16:9' ? 'horizontal 16:9' : 'square 1:1'} THUMBNAIL IMAGE for it. Generate the image directly — no explanation.
+
+Copyright-safe rules:
+- Do NOT copy or recreate the official poster, any film still, logo or existing artwork.
+- No real people and no actor likeness: show anonymous fictional characters only.
+- No actor, character, studio, brand or logo names in the image.
+
+Make it gripping: pick the single most striking, curiosity-provoking moment or idea of the story (the hook) as the clear focal point; do not reveal the ending.
+Style: photorealistic cinematic digital art, sharp details, dramatic lighting, shallow depth of field, strong contrast that reads well on a phone.
+Composition: leave empty space at the top and bottom; keep the ${corner} corner completely empty (a small QR code will be placed there).
+${tl ? tl.replace(/^- Text: /, 'Text: ') + '.\nNo other text, no logos, no watermarks.' : 'No text, no logos, no watermarks.'}
+
+${fromSubtitle ? 'SUBTITLE' : 'SCRIPT'}:
+${source.slice(0, fromSubtitle ? 90000 : 12000)}`;
+}
+$('thumbAppPrompt').onclick = async () => {
+  if (!hasOutput() && !subText) return;
+  await copyText(buildThumbAppPrompt());
+  $('thumbStatus').textContent = '💬 Copy ပြီးပြီ — Gemini app မှာ paste လုပ်ရင် ပုံကို တန်းဆွဲပေးမယ်။ ရလာတဲ့ပုံကို download လုပ်ပြီး အောက်က 🔳 QR watermark မှာ ထည့်ပါ';
 };
 
 $('clearOut').onclick = () => {
