@@ -92,13 +92,6 @@
 
     <label>Gemini API key — <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></label>
     <input id="apiKey" class="cfg" data-k="gemini_key" type="password" placeholder="AIza..." autocomplete="off">
-    <div class="row">
-      <div>
-        <label>Model</label>
-        <select id="model"><option value="gemini-3.5-flash">gemini-3.5-flash</option></select>
-      </div>
-    </div>
-    <div class="btns"><button class="ghost" id="loadModels">Model စာရင်း ဆွဲယူမယ်</button></div>
 
     <div class="divider">Subtitle ရှာဖို့</div>
     <label>Wyzie Subs key — <a href="https://sub.wyzie.io/redeem" target="_blank" rel="noopener">sub.wyzie.io/redeem</a> (free — Gmail နဲ့ ယူ၊ တစ်ရက် 1,000)</label>
@@ -159,6 +152,11 @@
   <!-- 3. Options -->
   <section class="card">
     <h2>③ Script ပုံစံ</h2>
+    <label>Gemini Model</label>
+    <select id="model"></select>
+    <small class="hint" id="modelHint"></small>
+    <div class="btns"><button class="ghost" id="loadModels" type="button">Model အသစ်တွေ ထပ်ရှာမယ်</button></div>
+
     <label>အရှည်</label>
     <div class="chips" id="lengthChips">
       <label class="chip"><input type="radio" name="len" value="short" checked><span>TikTok တို (၁–၃ မိနစ်)</span></label>
@@ -367,7 +365,7 @@ const proxy = () => (cfg('proxy_url') || DEFAULT_PROXY).replace(/\/+$/, '');
   try{
     const data = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
     CFG_KEYS.forEach(k => { if (typeof data[k] === 'string' && data[k]) store.set(k, data[k]); });
-    if (data.gemini_model) store.set('gemini_model', data.gemini_model);
+    if (data.gemini_model) store.set('gemini_model_v2', data.gemini_model);
     setTimeout(() => setStatus('Setup link ထဲက key တွေ သိမ်းပြီးပြီ ✓'), 0);
   }catch(e){ setTimeout(() => setStatus('Setup link ဖတ်မရပါ', true), 0); }
   history.replaceState(null, '', location.pathname + location.search);
@@ -389,7 +387,7 @@ if (refreshKeysPill()) $('keysCard').open = false;   // keys ready → keep the 
 
 $('copySetup').onclick = async () => {
   const data = {}; CFG_KEYS.forEach(k => { if (cfg(k)) data[k] = cfg(k); });
-  if (cfg('gemini_model')) data.gemini_model = cfg('gemini_model');
+  if (store.get(MODEL_KEY)) data.gemini_model = store.get(MODEL_KEY);
   if (!Object.keys(data).length) return setStatus('Key တစ်ခုမှ မထည့်ရသေးပါ', true);
   const link = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
   await copyText(link);
@@ -414,9 +412,43 @@ const DEFAULT_OUTRO = 'ဒီဇာတ်ကားကို မြန်မာ�
 $('outro').value = store.get('outro_text') ?? DEFAULT_OUTRO;
 $('outro').addEventListener('change', e => store.set('outro_text', e.target.value.trim()));
 
-const savedModel = store.get('gemini_model');
-if (savedModel){ $('model').innerHTML = `<option>${savedModel}</option>`; }
-$('model').addEventListener('change', e => store.set('gemini_model', e.target.value));
+/* ---------- Gemini models: best first; busy/over-quota models fall through to the next ---------- */
+const MODELS = [
+  {id:'gemini-4-hydrogen', label:'Gemini 4 Hydrogen — အကောင်းဆုံး (free key နဲ့ရ)', free:true},
+  {id:'gemini-3.8-flash',  label:'Gemini 3.8 Flash', free:true},
+  {id:'gemini-3.7-flash',  label:'Gemini 3.7 Flash', free:true},
+  {id:'gemini-3.6-flash',  label:'Gemini 3.6 Flash', free:true},
+  {id:'gemini-3.5-flash',  label:'Gemini 3.5 Flash — အမြန်ဆုံး', free:true},
+  {id:'gemini-4-neon',     label:'Gemini 4 Neon — ပိုနက်နက်နဲနဲ (💳 billing လို)', free:false},
+  {id:'gemini-4-carbon',   label:'Gemini 4 Carbon — အစွမ်းအထက်ဆုံး (💳 billing လို)', free:false},
+  {id:'gemini-4-argon',    label:'Gemini 4 Argon (💳 billing လို)', free:false},
+  {id:'gemini-3.1-pro-preview', label:'Gemini 3.1 Pro (💳 billing လို)', free:false}
+];
+const MODEL_KEY = 'gemini_model_v2';           // new key: everyone starts on the best model
+function renderModels(extra = []){
+  const cur = $('model').value || store.get(MODEL_KEY) || MODELS[0].id;
+  const opt = m => `<option value="${esc(m.id)}" ${m.id===cur?'selected':''}>${esc(m.label || m.id)}</option>`;
+  const known = new Set(MODELS.map(m => m.id));
+  $('model').innerHTML =
+    `<optgroup label="✅ Free key နဲ့ ရတယ်">${MODELS.filter(m => m.free).map(opt).join('')}</optgroup>` +
+    `<optgroup label="💳 Google AI Studio မှာ billing ဖွင့်မှ ရတယ်">${MODELS.filter(m => !m.free).map(opt).join('')}</optgroup>` +
+    (extra.filter(n => !known.has(n)).length ? `<optgroup label="အခြား">${extra.filter(n => !known.has(n)).map(n => opt({id:n})).join('')}</optgroup>` : '');
+  if (!$('model').value) $('model').value = MODELS[0].id;
+  modelHint();
+}
+function modelHint(){
+  const m = MODELS.find(x => x.id === $('model').value);
+  $('modelHint').textContent = m && !m.free
+    ? 'ဒီ model က free key နဲ့ မရဘူး — aistudio.google.com မှာ billing ဖွင့်ထားမှ ရမယ်။ မရရင် free model နဲ့ အလိုလို ပြန်ကြိုးစားမယ်။'
+    : 'Model လူများနေရင် (သို့) quota ပြည့်နေရင် အောက်က model နဲ့ အလိုလို ပြန်ကြိုးစားမယ်။';
+}
+renderModels();
+$('model').addEventListener('change', e => { store.set(MODEL_KEY, e.target.value); modelHint(); });
+// order to try: the chosen model, then the free models below it (best first)
+function modelChain(first){
+  const free = MODELS.filter(m => m.free).map(m => m.id);
+  return [first, ...free.filter(id => id !== first)];
+}
 
 $('loadModels').onclick = async () => {
   if (!$('apiKey').value.trim() && !proxy()) return setStatus('API key အရင်ထည့်ပါ', true);
@@ -431,10 +463,9 @@ $('loadModels').onclick = async () => {
       .filter(n => /^gemini/.test(n) && !/(embed|tts|image|live|audio|aqa|vision)/i.test(n))
       .sort((a,b) => b.localeCompare(a, undefined, {numeric:true}));
     if (!names.length) throw new Error('model မတွေ့ပါ');
-    const cur = $('model').value;
-    $('model').innerHTML = names.map(n => `<option ${n===cur?'selected':''}>${n}</option>`).join('');
-    store.set('gemini_model', $('model').value);
-    setStatus(`Model ${names.length} ခု ရပြီ ✓`);
+    renderModels(names);
+    const extra = names.filter(n => !MODELS.some(m => m.id === n)).length;
+    setStatus(extra ? `Model အသစ် ${extra} ခု "အခြား" ထဲမှာ ထည့်ပြီးပြီ ✓` : 'Model အသစ် မရှိပါ — စာရင်းက နောက်ဆုံးပေါ်ပါ ✓');
   }catch(e){ setStatus('Model စာရင်း မရပါ: ' + e.message, true); }
 };
 
@@ -559,18 +590,26 @@ $('go').onclick = async () => {
   let full = '', ok = false;
   const prog = startProgress(prompt.length, document.querySelector('input[name=len]:checked').value);
   try{
-    const r = await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`, {alt: 'sse'}), {
-      method:'POST', signal: controller.signal,
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({
-        contents:[{role:'user', parts:[{text: prompt}]}],
-        generationConfig:{ temperature:0.8, maxOutputTokens:65536 }
-      })
+    // try the chosen model; if it's busy (503), over quota (429) or gone (404), move on to the next one
+    let r, used = model;
+    const body = JSON.stringify({
+      contents:[{role:'user', parts:[{text: prompt}]}],
+      generationConfig:{ temperature:0.8, maxOutputTokens:65536 }
     });
-    if (!r.ok){
+    const chain = modelChain(model), tried = [];
+    for (const m of chain){
+      used = m;
+      r = await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent`, {alt: 'sse'}), {
+        method:'POST', signal: controller.signal, headers:{'Content-Type':'application/json'}, body
+      });
+      if (r.ok) break;
       let msg = r.status; try{ msg = (await r.json()).error.message }catch(e){}
-      throw new Error(msg);
+      const why = r.status === 429 ? 'quota ပြည့်/billing လို' : r.status === 503 ? 'လူများနေ' : r.status === 404 ? 'မရှိတော့' : '';
+      if (!why || m === chain[chain.length-1]) throw new Error(tried.length ? `${tried.join(' · ')} · ${m}: ${msg}` : msg);
+      tried.push(`${m} (${why})`);
+      setStatus(`${m} ${why} — နောက် model နဲ့ ပြန်ကြိုးစားနေတယ်…`);
     }
+    if (used !== model) setStatus(`${used} နဲ့ ရေးနေတယ် (${tried.join(' · ')})`);
     const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '', finish = '';
     while (true){
       const {value, done} = await reader.read();
@@ -587,7 +626,7 @@ $('go').onclick = async () => {
           if (t){
             if (!prog.tFirst) prog.tFirst = performance.now();
             full += t; prog.chars = visibleChars(full);
-            $('output').textContent = full; updateStats(full); setStatus('ရေးနေတယ်…');
+            $('output').textContent = full; updateStats(full); setStatus(`${used} ရေးနေတယ်…`);
           }
           if (c?.finishReason) finish = c.finishReason;
           if (j.promptFeedback?.blockReason) throw new Error('Gemini က ပိတ်လိုက်တယ်: ' + j.promptFeedback.blockReason);
@@ -595,7 +634,7 @@ $('go').onclick = async () => {
       }
     }
     if (!full) throw new Error('ရလဒ် ဗလာ ပြန်လာတယ်' + (finish ? ` (${finish})` : ''));
-    setStatus(finish === 'MAX_TOKENS' ? '⚠️ အရှည်ကန့်သတ်ချက်ပြည့်လို့ ဖြတ်သွားတယ် — အရှည်ကို လျှော့ပြီး ပြန်စမ်းပါ' : 'ပြီးပါပြီ ✓', finish === 'MAX_TOKENS');
+    setStatus(finish === 'MAX_TOKENS' ? '⚠️ အရှည်ကန့်သတ်ချက်ပြည့်လို့ ဖြတ်သွားတယ် — အရှည်ကို လျှော့ပြီး ပြန်စမ်းပါ' : `ပြီးပါပြီ ✓ (${used})`, finish === 'MAX_TOKENS');
     store.set('last_output', full);
     ok = finish !== 'MAX_TOKENS';
   }catch(e){
