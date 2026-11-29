@@ -104,7 +104,7 @@
 
     <div class="divider">Proxy (ရှိရင် ပိုလုံခြုံ)</div>
     <label>Proxy URL — <code>worker.js</code> ကို Cloudflare Workers မှာ တင်ထားရင် (key တွေ server ပေါ်မှာပဲ ရှိမယ်)</label>
-    <input id="proxyUrl" class="cfg" data-k="proxy_url" type="url" placeholder="https://movie-recap.xxx.workers.dev" autocomplete="off">
+    <input id="proxyUrl" class="cfg" data-k="proxy_url" type="url" placeholder="https://movie-recap-mm.generationteams2021.workers.dev (built-in)" autocomplete="off">
     <small class="hint">Proxy ထည့်ထားရင် အပေါ်က key တွေ မလိုတော့ဘူး။ Proxy က key ထည့်ပြီး ခေါ်ပေးမယ်။</small>
 
     <div class="btns">
@@ -324,7 +324,10 @@ let subText = '', fileName = 'recap', controller = null;
 /* ---------- API keys: saved in localStorage, auto-filled ---------- */
 const CFG_KEYS = ['gemini_key','wyzie_key','subdl_key','os_key','proxy_url'];
 const cfg = k => (store.get(k) || '').trim();
-const proxy = () => cfg('proxy_url').replace(/\/+$/, '');
+// Built-in proxy (Cloudflare Worker holding the keys) — every device works without entering keys.
+// A Proxy URL typed in ① overrides it.
+const DEFAULT_PROXY = 'https://movie-recap-mm.generationteams2021.workers.dev';
+const proxy = () => (cfg('proxy_url') || DEFAULT_PROXY).replace(/\/+$/, '');
 
 // "#setup=..." link → save keys on this device, then strip it from the address bar
 (function importSetupLink(){

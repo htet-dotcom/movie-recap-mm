@@ -33,6 +33,8 @@ Key တွေကို app ရဲ့ **① API Keys** မှာ တစ်ခါ�
 **📲 Setup link copy** နှိပ်ပြီး ကိုယ့်ဖုန်းကို ပို့ရင် ဖုန်းမှာလည်း key တွေ အလိုလိုဝင်သွားမယ် (link ကို ဘယ်သူ့ကိုမှ မမျှပါနဲ့)။
 
 ## Proxy (ပိုလုံခြုံ — key တွေ server ပေါ်မှာပဲ)
+App ထဲမှာ `https://movie-recap-mm.generationteams2021.workers.dev` ကို built-in proxy အဖြစ် ထည့်ထားပြီးသား (`index.html` ထဲက `DEFAULT_PROXY`)။ ဘယ် device မှာဖွင့်ဖွင့် key ထည့်စရာမလို။
+
 Browser ကနေ subtitle site တွေကို တိုက်ရိုက်ခေါ်လို့ "CORS" error တက်ရင် (သို့) key တွေကို ဖုန်းထဲ မထားချင်ရင် `worker.js` ကို Cloudflare Workers (free) မှာ တင်ပါ:
 1. https://dash.cloudflare.com → **Workers & Pages → Create → Create Worker** → Deploy
 2. **Edit code** → `worker.js` ထဲက စာအားလုံး paste → Deploy
