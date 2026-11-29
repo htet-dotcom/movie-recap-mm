@@ -17,7 +17,7 @@ const UPSTREAM = {
 const FILE_HOSTS = [/^sub\.wyzie\.io$/, /^dl\.subdl\.com$/, /(^|\.)opensubtitles\.(com|org)$/];
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const allowed = env.ALLOWED_ORIGIN || 'https://htet-dotcom.github.io';
     const origin = req.headers.get('Origin') || '';
     const cors = {
@@ -55,6 +55,39 @@ export default {
       }
     } else {
       return new Response('Not found', { status: 404, headers: cors });
+    }
+
+    // Gemini streaming: answer at once and keep the line alive while Gemini reads a long subtitle,
+    // otherwise Cloudflare cuts the request after 100 s with no reply (error 524).
+    // Upstream errors are sent as an SSE event: data: {"error":{"code":..,"message":..}}
+    if (service === 'gemini' && url.pathname.endsWith(':streamGenerateContent')) {
+      const body = await req.arrayBuffer();
+      const { readable, writable } = new TransformStream();
+      const w = writable.getWriter(), enc = new TextEncoder();
+      const send = t => w.write(enc.encode(t)).catch(() => {});
+      send(': start\n\n');
+      const ping = setInterval(() => send(': ping\n\n'), 15000);
+      const work = (async () => {
+        try {
+          const up = await fetch(target, { method: 'POST', headers, body });
+          clearInterval(ping);
+          if (!up.ok) {
+            const text = await up.text(); let err = null;
+            try { err = JSON.parse(text).error; } catch {}
+            await send('data: ' + JSON.stringify({ error: { code: up.status, message: err?.message || text.slice(0, 300) } }) + '\n\n');
+          } else {
+            const r = up.body.getReader();
+            for (;;) { const { value, done } = await r.read(); if (done) break; await w.write(value); }
+          }
+        } catch (e) {
+          await send('data: ' + JSON.stringify({ error: { code: 502, message: 'upstream error: ' + e.message } }) + '\n\n');
+        } finally {
+          clearInterval(ping);
+          await w.close().catch(() => {});
+        }
+      })();
+      if (ctx && ctx.waitUntil) ctx.waitUntil(work);
+      return new Response(readable, { status: 200, headers: { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' } });
     }
 
     let upstream;
