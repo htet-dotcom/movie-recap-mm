@@ -84,6 +84,10 @@
   .badge{font-size:.7rem;padding:1px 8px;border-radius:999px;flex:none;font-weight:600}
   .b-wyzie{background:#1f3b5c;color:#bcd9ff}.b-subdl{background:#24452f;color:#bff0cf}.b-os{background:#4a3416;color:#ffd99b}
   .srcstat{font-size:.78rem;color:var(--muted);margin-top:6px}
+  .qrrow{display:flex;gap:12px;align-items:center;margin-top:12px}
+  .qrrow img{width:64px;height:64px;background:#fff;border-radius:8px;padding:4px;flex:none}
+  .qrrow button{padding:7px 12px;font-size:.85rem;margin-top:4px}
+  #wmCanvas{width:100%;border-radius:10px;margin-top:12px;border:1px solid var(--line)}
   .divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin:14px 0 8px}
   .divider::before,.divider::after{content:"";flex:1;border-top:1px solid var(--line)}
 </style>
@@ -246,6 +250,34 @@
       <textarea id="thumbText" rows="10" spellcheck="false"></textarea>
       <div class="btns"><button class="ghost" id="thumbCopy" type="button">📋 Thumbnail prompt copy</button></div>
     </div>
+
+    <div class="divider">🔳 ပုံပေါ်မှာ QR watermark ကပ်မယ်</div>
+    <small class="hint">Gemini ဆွဲပေးတဲ့ ပုံကို ထည့်ရင် QR code ကို ထောင့်မှာ အသေးလေး (scan ဖတ်လို့ရတဲ့ အရွယ်) ကပ်ပေးမယ်။</small>
+    <div class="drop" id="wmDrop">🖼️ Gemini ပုံကို ဒီမှာ နှိပ်ပြီးရွေး
+      <input type="file" id="wmImg" accept="image/*" hidden>
+    </div>
+    <div class="row">
+      <div><label>ထောင့်</label>
+        <select id="wmCorner">
+          <option value="br">ညာဘက်အောက်</option><option value="bl">ဘယ်ဘက်အောက်</option>
+          <option value="tr">ညာဘက်အပေါ်</option><option value="tl">ဘယ်ဘက်အပေါ်</option>
+        </select></div>
+      <div><label>QR အရွယ်</label>
+        <select id="wmSize">
+          <option value="0.12">သေး</option><option value="0.16" selected>အလယ်</option><option value="0.21">ကြီး</option>
+        </select></div>
+    </div>
+    <div class="qrrow">
+      <img id="qrPreview" alt="QR code">
+      <div>
+        <small class="hint">QR code (တစ်ခါပြောင်းရင် မှတ်ထားမယ်)</small><br>
+        <button class="ghost" id="qrChange" type="button">QR ပြောင်းမယ်</button>
+        <button class="ghost" id="qrReset" type="button">မူလ QR</button>
+        <input type="file" id="qrFile" accept="image/*" hidden>
+      </div>
+    </div>
+    <canvas id="wmCanvas" hidden></canvas>
+    <div class="btns"><button id="wmSave" type="button" disabled>💾 ပုံ save</button></div>
   </section>
 
 </main>
@@ -751,15 +783,21 @@ function startSimpleProgress(prefix, storeKey, defaultSecs, label){
 
 /* ---------- ⑤ original thumbnail prompt (no poster copying) ---------- */
 const THUMB_FIRST = r => `Create an original ${r === '9:16' ? 'vertical (9:16)' : r === '16:9' ? 'horizontal (16:9)' : 'square (1:1)'} movie-recap thumbnail. Do NOT copy any existing poster, film still, actor likeness, logo or title design.`;
-const THUMB_LAST = '- No text, no logos, no watermarks';
+const THUMB_LAST = '- No other text, no logos, no watermarks';
+const CORNER_EN = {br:'bottom-right', bl:'bottom-left', tr:'top-right', tl:'top-left'};
+function thumbTextLine(){
+  const title = $('title').value.trim(), year = $('year').value.trim();
+  if (!title) return '';
+  return `- Text: the movie title "${title}"${year ? ` and the year "${year}"` : ''} in large, bold, clean, highly readable modern sans-serif letters (an original design, NOT the official logo or title font), placed in the empty space at the top or bottom; spell it exactly as written`;
+}
 function thumbRequest(source, ratio, fromSubtitle){
   return `You write prompts for an image-generation AI. Read this ${fromSubtitle ? 'movie subtitle (dialogue with timestamps; work out the story from it)' : 'Burmese movie-recap script'} and write ONE English prompt for an ORIGINAL thumbnail image for it.
 
 Hard rules (copyright safety):
 - Never ask to copy, recreate or "be inspired by" the official poster, a film still or any existing artwork.
 - No real people: no actor names, no "looks like <actor>"; describe characters as anonymous fictional people (age, build, clothing, expression only).
-- No movie title, character names, franchise, studio, brand or logo names anywhere in the prompt.
-- No text in the image.
+- No actor, character, franchise, studio, brand or logo names anywhere in the prompt.
+- The only text allowed in the image is the Text line below (if there is one); no other text.
 
 Make it gripping: pick the single most striking, curiosity-provoking visual moment or idea from the story (the hook), and make it the clear focal point. Do not reveal the ending.
 
@@ -771,8 +809,8 @@ Concept: <one sentence: the hook of the story, without names>
 - Scene: <setting and key props>
 - Mood: <emotion, lighting and color palette>
 - Style: photorealistic cinematic digital art, sharp details, dramatic lighting, shallow depth of field
-- Composition: <camera angle and framing>; leave empty space at the top and bottom for text
-${THUMB_LAST}
+- Composition: <camera angle and framing>; leave empty space at the top and bottom for text; keep the ${CORNER_EN[$('wmCorner').value] || 'bottom-right'} corner empty (a small QR code will be placed there)
+${thumbTextLine() ? thumbTextLine() + '\n' : ''}${THUMB_LAST}
 
 ${fromSubtitle ? 'SUBTITLE' : 'SCRIPT'}:
 ${source.slice(0, fromSubtitle ? 90000 : 12000)}`;
@@ -801,7 +839,10 @@ $('thumbBtn').onclick = async () => {
     text = text.replace(/^```\w*\n?|```$/g, '').trim();
     // make sure the safety lines are always there
     if (!/^Create an original/i.test(text)) text = THUMB_FIRST(ratio) + '\n\n' + text;
-    if (!/no text, no logos/i.test(text)) text += '\n' + THUMB_LAST;
+    text = text.replace(/^- No text, no logos, no watermarks$/im, THUMB_LAST);
+    const tl = thumbTextLine();
+    if (tl && !/^- Text:/im.test(text)) text = text.replace(/^- No other text.*$/im, '').trim() + '\n' + tl;
+    if (!/no other text/i.test(text)) text += '\n' + THUMB_LAST;
     $('thumbText').value = text; $('thumbBox').hidden = false;
     tp.end(true);
     $('thumbStatus').textContent = '✓ ရပြီ — 📋 Copy နှိပ်ပြီး Gemini app မှာ paste လုပ်ပါ (poster မပေးပါနဲ့)';
@@ -835,6 +876,61 @@ async function geminiCollect(model, body){
 }
 $('thumbCopy').onclick = async () => { await copyText($('thumbText').value); $('thumbStatus').textContent = 'Copy ပြီးပြီ ✓ — Gemini app မှာ paste လုပ်ပါ'; };
 if (store.get('last_thumb')){ $('thumbText').value = store.get('last_thumb'); $('thumbBox').hidden = false; }
+
+/* ---------- QR watermark: the real QR is drawn onto the AI image (an AI can't draw a scannable QR) ---------- */
+const DEFAULT_QR = 'qr-telegram.png';
+const qrImg = new Image();
+let wmBase = null;
+function loadQr(){
+  const src = store.get('qr_data') || DEFAULT_QR;
+  qrImg.onload = drawWm; qrImg.src = src; $('qrPreview').src = src;
+}
+['wmCorner', 'wmSize'].forEach(id => {
+  if (store.get(id)) $(id).value = store.get(id);
+  $(id).onchange = () => { store.set(id, $(id).value); drawWm(); };
+});
+$('wmDrop').onclick = () => $('wmImg').click();
+$('wmImg').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const im = new Image();
+  im.onload = () => { wmBase = im; drawWm(); $('wmCanvas').scrollIntoView({behavior:'smooth', block:'center'}); };
+  im.src = URL.createObjectURL(f);
+};
+$('qrChange').onclick = () => $('qrFile').click();
+$('qrFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { store.set('qr_data', r.result); loadQr(); };
+  r.readAsDataURL(f);
+};
+$('qrReset').onclick = () => { try{ localStorage.removeItem('qr_data'); }catch(e){} loadQr(); };
+function drawWm(){
+  if (!wmBase || !qrImg.naturalWidth) return;
+  const c = $('wmCanvas'), x = c.getContext('2d');
+  c.width = wmBase.naturalWidth; c.height = wmBase.naturalHeight;
+  x.drawImage(wmBase, 0, 0);
+  const short = Math.min(c.width, c.height);
+  const q = Math.max(110, Math.round(short * +$('wmSize').value));   // big enough to scan
+  const pad = Math.round(q * 0.09), box = q + pad * 2, margin = Math.round(short * 0.03);
+  const corner = $('wmCorner').value;
+  const bx = corner[1] === 'r' ? c.width - margin - box : margin;
+  const by = corner[0] === 'b' ? c.height - margin - box : margin;
+  x.fillStyle = '#fff';                                   // white plate = quiet zone, so phones can read it
+  x.beginPath();
+  if (x.roundRect) x.roundRect(bx, by, box, box, pad); else x.rect(bx, by, box, box);
+  x.fill();
+  x.drawImage(qrImg, bx + pad, by + pad, q, q);
+  c.hidden = false; $('wmSave').disabled = false;
+}
+$('wmSave').onclick = () => {
+  const name = ($('title').value.trim() || 'thumbnail').replace(/[\\/:*?"<>|]+/g, ' ');
+  $('wmCanvas').toBlob(b => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+    a.download = `${name}_thumbnail.jpg`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, 'image/jpeg', 0.93);
+};
+loadQr();
 
 async function copyText(t){
   try{ await navigator.clipboard.writeText(t) }
