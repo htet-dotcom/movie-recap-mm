@@ -142,6 +142,7 @@
       <input type="file" id="file" accept=".srt,.txt,.vtt,.zip" hidden>
     </div>
     <div class="stat" id="srtStat"></div>
+    <div class="btns" id="saveSrtBox" hidden><button class="ghost" id="saveSrt" type="button">💾 .srt save</button></div>
     <div class="row">
       <div><label>ရုပ်ရှင်နာမည်</label><input id="title" placeholder="ဥပမာ Clayface"></div>
       <div><label>ခုနှစ်</label><input id="year" placeholder="2026" inputmode="numeric"></div>
@@ -320,6 +321,7 @@ ${subText}
 
 /* ---------- state + UI wiring ---------- */
 let subText = '', fileName = 'recap', controller = null;
+let rawSub = '', rawSubName = '';   // the subtitle file as loaded, for 💾 .srt save
 
 /* ---------- API keys: saved in localStorage, auto-filled ---------- */
 const CFG_KEYS = ['gemini_key','wyzie_key','subdl_key','os_key','proxy_url'];
@@ -424,6 +426,8 @@ function loadSubtitleText(name, raw, meta){
   const cues = parseSubtitles(raw);
   if (!cues.length){ $('srtStat').textContent = '⚠️ ဒီဖိုင်ထဲမှာ subtitle မတွေ့ပါ'; subText=''; return false; }
   subText = compact(cues);
+  rawSub = raw; rawSubName = /\.(srt|vtt|ass|ssa|sub)$/i.test(name) ? name : (name.replace(/\.[^.]+$/, '') || 'subtitle') + '.srt';
+  $('saveSrtBox').hidden = false;
   fileName = name.replace(/\.[^.]+$/, '') || 'recap';
   const dur = fmt(cues[cues.length-1].sec);
   $('srtStat').innerHTML = `✓ <b>${esc(name)}</b> — စာကြောင်း ${cues.length} ကြောင်း၊ ကြာချိန် ~${dur}`;
@@ -515,6 +519,14 @@ async function copyText(t){
   catch(e){ const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); }
 }
 $('copyOut').onclick = async () => { await copyText($('output').textContent); setStatus('Copy ပြီးပြီ ✓'); };
+// save the loaded subtitle as a file (e.g. for captions in CapCut)
+$('saveSrt').onclick = () => {
+  if (!rawSub) return;
+  const blob = new Blob([rawSub.replace(/^\uFEFF/, '')], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = rawSubName.split('/').pop(); document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 $('dlOut').onclick = () => {
   const blob = new Blob([$('output').textContent], {type:'text/plain;charset=utf-8'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
