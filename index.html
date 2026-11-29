@@ -197,6 +197,7 @@
     </select>
 
     <label class="check"><input type="checkbox" id="timestamps" checked> ဗီဒီယိုဖြတ်ဖို့ အခန်းအချိန်မှတ် [00:12:30] တွေ ထည့်ပေး</label>
+    <label class="check"><input type="checkbox" id="fast" checked> ⚡ အမြန်ထုတ် — Gemini ရဲ့ စဉ်းစားချိန်ကို လျှော့မယ် (ပိုမြန်ပြီး အချိန်ကုန်လို့ ပြတ်တာ နည်းတယ်)</label>
     <label class="check"><input type="checkbox" id="hook" checked> အစမှာ ဆွဲဆောင်တဲ့ hook စာကြောင်း + ဗီဒီယိုခေါင်းစဉ် ထည့်ပေး</label>
 
     <label>အဆုံးသတ် ကြော်ငြာစာ (script ရဲ့ နောက်ဆုံးမှာ ဒီအတိုင်း ထည့်မယ်)</label>
@@ -530,7 +531,9 @@ const MODELS = [
   {id:'gemini-4-argon',    label:'Gemini 4 Argon (💳 billing လို)', free:false},
   {id:'gemini-3.1-pro-preview', label:'Gemini 3.1 Pro (💳 billing လို)', free:false}
 ];
-const MODEL_KEY = 'gemini_model_v2';           // new key: everyone starts on the best model
+const MODEL_KEY = 'gemini_model_v2';
+if (store.get('fast_mode') === '0') $('fast').checked = false;
+$('fast').addEventListener('change', e => store.set('fast_mode', e.target.checked ? '1' : '0'));           // new key: everyone starts on the best model
 function renderModels(extra = []){
   const cur = $('model').value || store.get(MODEL_KEY) || MODELS[0].id;
   const opt = m => `<option value="${esc(m.id)}" ${m.id===cur?'selected':''}>${esc(m.label || m.id)}</option>`;
@@ -648,6 +651,12 @@ function drawProgress(p){
   if (!p.tFirst){                                   // still reading the subtitle
     pct = 1 + 14 * Math.min(now / p.firstEst, 0.95);
     left = Math.max(p.firstEst - now, 2) + p.target / p.cps;
+    if (now > p.firstEst){                          // taking longer than usual: show how long it has been instead
+      pct = 15 - 2 * Math.exp(-(now - p.firstEst) / 30);
+      $('progBar').style.width = pct.toFixed(1) + '%'; $('progPct').textContent = Math.floor(pct) + '%';
+      $('progEta').textContent = `Gemini ဇာတ်လမ်း ဖတ်/စဉ်းစားနေတုန်း · ${fmtDur(now)} ကြာပြီ`;
+      return;
+    }
   } else {
     if (p.chars > p.target * 0.95) p.target = p.chars / 0.9;   // longer than expected: keep room
     const writing = (performance.now() - p.tFirst) / 1000;
@@ -700,9 +709,10 @@ $('go').onclick = async () => {
     // Try the chosen model; if it's busy, over quota, gone or timed out before writing anything,
     // move on to the next model. Errors can come as an HTTP status or (through the proxy) as an SSE "error" event.
     const RETRY = {429:'quota ပြည့်/billing လို', 503:'လူများနေ', 404:'မရှိတော့', 500:'server error', 502:'ချိတ်မရ', 504:'အချိန်ကုန်', 524:'အချိန်ကုန်'};
-    const body = JSON.stringify({
+    // ⚡ fast: ask for less thinking, so the first words come sooner (and the proxy doesn't time out)
+    const makeBody = fast => JSON.stringify({
       contents:[{role:'user', parts:[{text: prompt}]}],
-      generationConfig:{ temperature:0.8, maxOutputTokens:65536 }
+      generationConfig: Object.assign({ temperature:0.8, maxOutputTokens:65536 }, fast ? {thinkingConfig:{thinkingLevel:'low'}} : {})
     });
     const chain = modelChain(model), tried = [];
     let used = model, finish = '';
@@ -713,9 +723,14 @@ $('go').onclick = async () => {
     };
     for (const m of chain){
       used = m;
-      const r = await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent`, {alt: 'sse'}), {
-        method:'POST', signal: controller.signal, headers:{'Content-Type':'application/json'}, body
-      });
+      let fast = $('fast').checked, r;
+      while (true){
+        r = await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent`, {alt: 'sse'}), {
+          method:'POST', signal: controller.signal, headers:{'Content-Type':'application/json'}, body: makeBody(fast)
+        });
+        if (r.status === 400 && fast){ fast = false; continue; }   // this model doesn't take the thinking setting
+        break;
+      }
       if (!r.ok){
         let msg = r.status; try{ msg = (await r.json()).error.message }catch(e){}
         failModel(m, r.status, msg); continue;
