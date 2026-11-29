@@ -47,6 +47,12 @@
   #output{white-space:pre-wrap;min-height:120px;font-size:1.02rem;line-height:1.95}
   #status{font-size:.85rem;color:var(--muted);margin-top:8px;min-height:1.2em}
   #status.err,#findStatus.err{color:#ff8080}
+  #prog{margin-top:12px}
+  #prog .bar{height:10px;background:#0d0708;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  #prog .bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s ease}
+  #prog.done .bar span{background:var(--ok)}
+  #prog .ptext{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin-top:4px}
+  #prog .ptext b{color:var(--text)}
   #findStatus{font-size:.85rem;color:var(--muted);margin-top:8px}
   small.hint{color:var(--muted);font-size:.78rem}
   a{color:var(--accent2)}
@@ -189,6 +195,10 @@
       <button class="ghost" id="stop" disabled>ရပ်မယ်</button>
       <button class="ghost" id="copyPrompt">Prompt ကို copy (Gemini app မှာသုံးဖို့)</button>
     </div>
+    <div id="prog" hidden>
+      <div class="bar"><span id="progBar"></span></div>
+      <div class="ptext"><b id="progPct">0%</b><span id="progEta"></span></div>
+    </div>
     <div id="status"></div>
   </section>
 
@@ -281,7 +291,7 @@ const TONES = {
   dark:  'သည်းထိတ်ရင်ဖို၊ လျှို့ဝှက်ဆန်းကြယ်တဲ့ လေသံနဲ့ တဖြည်းဖြည်း တင်းမာလာအောင် ပြောပါ။'
 };
 
-function buildPrompt(subText){
+function buildPrompt(subText, forChat = false){
   const len = LENGTHS[document.querySelector('input[name=len]:checked').value];
   const endFull = document.querySelector('input[name=end]:checked').value === 'full';
   const title = $('title').value.trim() || '(နာမည်မသိ — SRT ထဲက အကြောင်းအရာကနေ ခန့်မှန်းပါ)';
@@ -327,7 +337,15 @@ ${hook ? '8. အစမှာ "ခေါင်းစဉ်:" ဆိုပြီ�
 ${extra ? `\n## ထပ်ဖြည့်ညွှန်ကြားချက်\n${extra}\n` : ''}
 ## SUBTITLE (အချိန် + စကားပြော)
 ${subText}
-`;
+${forChat ? `
+## ⚠️ ရေးခါနီး ပြန်ဖတ်ပါ (အရေးကြီး)
+- **Voice-over script ကိုပဲ** ထုတ်ပေးပါ။ "ဒါကတော့ script ပါ" လို မိတ်ဆက်စကား၊ ရှင်းပြချက်၊ မေးခွန်းပြန်မေးတာ၊ markdown ခေါင်းစဉ် (#)၊ bold (**)၊ bullet၊ emoji လုံးဝမထည့်ပါနဲ့။
+- အရှည်: ${len.label} — ${len.words}။
+- မြန်မာ အပြောစကားနဲ့ပဲ ရေးပါ။ "ကဲ"၊ "ဒီမှာတင် မထင်မှတ်တာက" လို ဖြည့်စကား၊ ရုပ်ရှင်ချီးမွမ်းတဲ့ ဘေးစကား မထည့်ပါနဲ့။ စာကြောင်းဆုံးတိုင်း "ပါတယ်" မသုံးပါနဲ့။
+- ${endFull ? 'ဇာတ်သိမ်းအထိ ပြောပါ။' : 'ဇာတ်သိမ်း (climax နဲ့ အဆုံး) ကို လုံးဝမပြောပါနဲ့။ "ဆက်ဖြစ်မှာကတော့" နဲ့ မေးခွန်းနဲ့ ပိတ်ပါ။'}
+- ${outro ? `နောက်ဆုံးစာပိုဒ်က ဒီစာ အတိအကျ ဖြစ်ရမယ်: "${outro}" — Follow/Like/Share တောင်းတဲ့စာ မထည့်ပါနဲ့။` : 'Follow/Like/Share တောင်းတဲ့စာ မထည့်ပါနဲ့။'}
+- Subtitle ထဲက အင်္ဂလိပ်စာကို ကူးမထည့်ပါနဲ့။ ကိုယ့်စကားနဲ့ ဇာတ်လမ်းပြန်ပြောပါ။
+` : ''}`;
 }
 
 /* ---------- state + UI wiring ---------- */
@@ -459,11 +477,72 @@ function loadSubtitleText(name, raw, meta){
 // copy prompt
 $('copyPrompt').onclick = async () => {
   if (!subText) return setStatus('SRT ဖိုင် အရင်ထည့်ပါ', true);
-  await copyText(buildPrompt(subText));
-  setStatus('Prompt copy ပြီးပြီ ✓ — Gemini app ထဲမှာ paste လုပ်လိုက်ပါ');
+  await copyText(buildPrompt(subText, true));
+  setStatus('Prompt copy ပြီးပြီ ✓ — Gemini app မှာ model ကို "Pro" (ဒါမှမဟုတ် Thinking) ရွေးပြီး paste လုပ်ပါ');
 };
 
 // generate (streaming)
+/* ---------- progress bar: % + time left, learned from earlier runs ---------- */
+const DEFAULT_TARGET = {short:2600, medium:6500, long:12000, full:17000};   // visible chars (no spaces)
+function genStats(){ try{ return JSON.parse(store.get('gen_stats') || '{}') }catch(e){ return {} } }
+const visibleChars = t => t.replace(/\[\d{2}:\d{2}:\d{2}\]/g,'').replace(/\s/g,'').length;
+function fmtDur(sec){
+  sec = Math.max(1, Math.round(sec));
+  return sec < 60 ? `${sec} စက္ကန့်` : `${Math.floor(sec/60)} မိနစ် ${sec%60 ? (sec%60) + ' စက္ကန့်' : ''}`.trim();
+}
+function startProgress(promptLen, lenKey){
+  const st = genStats();
+  const p = {
+    t0: performance.now(), tFirst: 0, chars: 0, lenKey, promptLen, done: false,
+    firstEst: (st.firstBase ?? 6) + promptLen / 1000 * (st.firstPerK ?? 0.35),   // seconds until the first words
+    cps: st.cps ?? 70,                                                            // chars per second while writing
+    target: st.target?.[lenKey] ?? DEFAULT_TARGET[lenKey]
+  };
+  $('prog').hidden = false; $('prog').classList.remove('done');
+  p.timer = setInterval(() => drawProgress(p), 500);
+  drawProgress(p);
+  return p;
+}
+function drawProgress(p){
+  if (p.done) return;
+  const now = (performance.now() - p.t0) / 1000;
+  let pct, left;
+  if (!p.tFirst){                                   // still reading the subtitle
+    pct = 1 + 14 * Math.min(now / p.firstEst, 0.95);
+    left = Math.max(p.firstEst - now, 2) + p.target / p.cps;
+  } else {
+    if (p.chars > p.target * 0.95) p.target = p.chars / 0.9;   // longer than expected: keep room
+    const writing = (performance.now() - p.tFirst) / 1000;
+    const rate = writing > 3 && p.chars > 200 ? p.chars / writing : p.cps;
+    pct = 15 + 85 * Math.min(p.chars / p.target, 0.99);
+    left = Math.max(p.target - p.chars, 0) / rate;
+  }
+  $('progBar').style.width = pct.toFixed(1) + '%';
+  $('progPct').textContent = Math.floor(pct) + '%';
+  $('progEta').textContent = (p.tFirst ? 'ရေးနေတယ်' : 'ဇာတ်လမ်း ဖတ်နေတယ်') + ` · ~${fmtDur(left)} ကျန်`;
+}
+function endProgress(p, ok){
+  clearInterval(p.timer); p.done = true;
+  const total = (performance.now() - p.t0) / 1000;
+  if (ok){
+    $('progBar').style.width = '100%'; $('progPct').textContent = '100%';
+    $('progEta').textContent = `ပြီးပြီ · ${fmtDur(total)} ကြာတယ်`;
+    $('prog').classList.add('done');
+    // remember how long this took, so the next estimate is closer
+    if (p.tFirst && p.chars > 300){
+      const st = genStats(), mix = (a, b) => a == null ? b : a * 0.6 + b * 0.4;
+      const first = (p.tFirst - p.t0) / 1000, writing = (performance.now() - p.tFirst) / 1000;
+      const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+      st.firstPerK = mix(st.firstPerK, clamp(Math.max(first - 6, 0) / (p.promptLen / 1000), 0.05, 5));
+      if (writing > 2) st.cps = mix(st.cps, clamp(p.chars / writing, 10, 600));
+      st.target = st.target || {}; st.target[p.lenKey] = mix(st.target[p.lenKey], p.chars);
+      store.set('gen_stats', JSON.stringify(st));
+    }
+  } else {
+    $('progEta').textContent = 'ရပ်သွားတယ်';
+  }
+}
+
 $('go').onclick = async () => {
   const key = $('apiKey').value.trim();
   const model = $('model').value.trim();
@@ -477,7 +556,8 @@ $('go').onclick = async () => {
   $('go').disabled = true; $('stop').disabled = false;
   setStatus(`${model} က ဇာတ်လမ်းတစ်ခုလုံး ဖတ်နေတယ်… (ရုပ်ရှင်ရှည်ရင် ခဏစောင့်ရမယ်)`);
   controller = new AbortController();
-  let full = '';
+  let full = '', ok = false;
+  const prog = startProgress(prompt.length, document.querySelector('input[name=len]:checked').value);
   try{
     const r = await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`, {alt: 'sse'}), {
       method:'POST', signal: controller.signal,
@@ -504,7 +584,11 @@ $('go').onclick = async () => {
           const j = JSON.parse(line.slice(5));
           const c = j.candidates?.[0];
           const t = (c?.content?.parts||[]).filter(p => !p.thought).map(p => p.text||'').join('');
-          if (t){ full += t; $('output').textContent = full; updateStats(full); setStatus('ရေးနေတယ်…'); }
+          if (t){
+            if (!prog.tFirst) prog.tFirst = performance.now();
+            full += t; prog.chars = visibleChars(full);
+            $('output').textContent = full; updateStats(full); setStatus('ရေးနေတယ်…');
+          }
           if (c?.finishReason) finish = c.finishReason;
           if (j.promptFeedback?.blockReason) throw new Error('Gemini က ပိတ်လိုက်တယ်: ' + j.promptFeedback.blockReason);
         }catch(e){ if (e.message.startsWith('Gemini')) throw e; }
@@ -513,10 +597,12 @@ $('go').onclick = async () => {
     if (!full) throw new Error('ရလဒ် ဗလာ ပြန်လာတယ်' + (finish ? ` (${finish})` : ''));
     setStatus(finish === 'MAX_TOKENS' ? '⚠️ အရှည်ကန့်သတ်ချက်ပြည့်လို့ ဖြတ်သွားတယ် — အရှည်ကို လျှော့ပြီး ပြန်စမ်းပါ' : 'ပြီးပါပြီ ✓', finish === 'MAX_TOKENS');
     store.set('last_output', full);
+    ok = finish !== 'MAX_TOKENS';
   }catch(e){
     if (e.name === 'AbortError') setStatus('ရပ်လိုက်ပြီ');
     else setStatus('Error: ' + e.message, true);
   }finally{
+    endProgress(prog, ok);
     $('go').disabled = false; $('stop').disabled = true; controller = null;
   }
 };
