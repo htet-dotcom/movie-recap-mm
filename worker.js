@@ -42,6 +42,8 @@ export default {
       if (u.protocol !== 'https:' || !FILE_HOSTS.some(re => re.test(u.hostname)))
         return new Response('Host not allowed', { status: 403, headers: cors });
       target = u;
+      // SubDL download links need the key: add it here instead of sending it to the browser
+      if (u.hostname === 'dl.subdl.com' && env.SUBDL_KEY) target.searchParams.set('api_key', env.SUBDL_KEY);
     } else if (UPSTREAM[service]) {
       target = new URL(UPSTREAM[service] + '/' + rest.join('/') + url.search);
       if (service === 'gemini') target.searchParams.set('key', env.GEMINI_KEY || '');
@@ -70,6 +72,12 @@ export default {
     const out = new Headers(upstream.headers);
     Object.entries(cors).forEach(([k, v]) => out.set(k, v));
     out.delete('set-cookie');
+    // SubDL puts "?api_key=..." into its download links: strip it so the key never reaches the browser
+    if (service === 'subdl' && env.SUBDL_KEY) {
+      const text = (await upstream.text()).split(env.SUBDL_KEY).join('');
+      out.delete('content-length'); out.delete('content-encoding');
+      return new Response(text.replace(/[?&]api_key=(?=["&])/g, ''), { status: upstream.status, headers: out });
+    }
     return new Response(upstream.body, { status: upstream.status, headers: out });
   },
 };
