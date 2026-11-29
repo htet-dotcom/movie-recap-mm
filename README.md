@@ -14,11 +14,36 @@ TikTok / YouTube မှာ ပြောလို့ရမယ့် **မြန�
 - Gemini app မှာ ကိုယ်တိုင် paste လုပ်ချင်ရင် **Prompt copy** ခလုတ်လည်း ပါတယ်
 - Copy / `.txt` download
 
-## သုံးပုံ
-1. [Google AI Studio](https://aistudio.google.com/apikey) မှာ API key ယူပါ
-2. App ကိုဖွင့်ပြီး key ထည့် → **Model စာရင်း ဆွဲယူမယ်** နှိပ်ပြီး model ရွေး
-3. SRT ဖိုင်ထည့် → ရုပ်ရှင်နာမည် စစ်ကြည့်
-4. အရှည် / လေသံ ရွေးပြီး **✨ ထုတ်မယ်** နှိပ်
+## Subtitle ရှာခြင်း (app ထဲမှာပဲ)
+ရုပ်ရှင်နာမည် (သို့) IMDb ID (`tt1375666`) ရိုက်ပြီး **🔍 ရှာ** → ကားရွေး → subtitle တစ်ခုနှိပ်ရင် အလိုလို ထည့်ပေးတယ်။
+- **Wyzie Subs** + **SubDL** ကို တစ်ပြိုင်နက် ရှာတယ်
+- နှစ်ခုလုံးမှာ မတွေ့ရင် **OpenSubtitles** ကို အလိုလို ထပ်ရှာတယ် (တွေ့ရင်လည်း "OpenSubtitles မှာပါ ထပ်ရှာ" ခလုတ်ရှိတယ်)
+- SubDL zip / season pack တွေကို ဖြည်ပေးတယ်။ Season + Episode ထည့်ထားရင် အဲ့ဒီအပိုင်းကို အလိုလိုရွေးပေးတယ်
+- English / မြန်မာ ဘာသာ ရွေးလို့ရတယ်
+
+## API Keys
+| Key | ဘယ်မှာယူ |
+|---|---|
+| Gemini | https://aistudio.google.com/apikey |
+| Wyzie Subs | https://sub.wyzie.io |
+| SubDL | https://subdl.com (account → API) |
+| OpenSubtitles | https://www.opensubtitles.com/consumers |
+
+Key တွေကို app ရဲ့ **① API Keys** မှာ တစ်ခါထည့်ရင် browser ထဲမှာ သိမ်းပြီး နောက်တစ်ခါ အလိုလိုဖြည့်တယ်။
+**📲 Setup link copy** နှိပ်ပြီး ကိုယ့်ဖုန်းကို ပို့ရင် ဖုန်းမှာလည်း key တွေ အလိုလိုဝင်သွားမယ် (link ကို ဘယ်သူ့ကိုမှ မမျှပါနဲ့)။
+
+## Proxy (ပိုလုံခြုံ — key တွေ server ပေါ်မှာပဲ)
+Browser ကနေ subtitle site တွေကို တိုက်ရိုက်ခေါ်လို့ "CORS" error တက်ရင် (သို့) key တွေကို ဖုန်းထဲ မထားချင်ရင် `worker.js` ကို Cloudflare Workers (free) မှာ တင်ပါ:
+1. https://dash.cloudflare.com → **Workers & Pages → Create → Create Worker** → Deploy
+2. **Edit code** → `worker.js` ထဲက စာအားလုံး paste → Deploy
+3. **Settings → Variables and Secrets** မှာ Secret အဖြစ် ထည့်: `GEMINI_KEY`, `WYZIE_KEY`, `SUBDL_KEY`, `OS_KEY`
+4. Worker URL (`https://xxx.workers.dev`) ကို app ရဲ့ **Proxy URL** မှာ ထည့် → key အကွက်တွေ ဗလာထားလို့ရပြီ
+
+Worker က `https://htet-dotcom.github.io` ကလာတဲ့ request ကိုပဲ လက်ခံတယ် (`ALLOWED_ORIGIN` variable နဲ့ ပြောင်းလို့ရ)။
+
+## Script ထုတ်ပုံ
+1. ② မှာ subtitle ရှာ (သို့) `.srt` ဖိုင်ထည့် → ရုပ်ရှင်နာမည် စစ်ကြည့်
+2. ③ မှာ အရှည် / လေသံ ရွေးပြီး **✨ ထုတ်မယ်** နှိပ်
 
 ## Link
 https://htet-dotcom.github.io/movie-recap-mm/
@@ -27,11 +52,12 @@ https://htet-dotcom.github.io/movie-recap-mm/
 **Settings → Pages → Source: Deploy from a branch → `main` / `(root)`** → Save
 
 ## လုံခြုံရေး
-API key ကို မင်းရဲ့ browser `localStorage` ထဲမှာပဲ သိမ်းတယ်။ Google ရဲ့ API ဆီကိုပဲ တိုက်ရိုက်ပို့တယ်၊ တခြား server မရှိဘူး။
+API key တွေကို မင်းရဲ့ browser `localStorage` ထဲမှာပဲ သိမ်းတယ် (သို့) Proxy သုံးရင် Cloudflare ပေါ်မှာပဲ ရှိတယ်။
 Key ကို repo ထဲမှာ ဘယ်တော့မှ မရေးထားပါနဲ့။
 
 ## ဖိုင်တွေ
 ```
 index.html   ← app တစ်ခုလုံး (HTML + CSS + JS)
+worker.js    ← Cloudflare Worker proxy (မထားလည်းရ)
 .nojekyll    ← GitHub Pages အတွက်
 ```

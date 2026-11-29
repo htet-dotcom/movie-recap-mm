@@ -1,0 +1,69 @@
+// Movie Recap MM — Cloudflare Worker proxy
+// Keeps the API keys on the server: the web page calls this worker, the worker adds the key
+// and forwards the request. Also adds CORS headers so the browser is allowed to read the answer.
+//
+// Secrets (Workers → Settings → Variables and Secrets → add as "Secret"):
+//   GEMINI_KEY, WYZIE_KEY, SUBDL_KEY, OS_KEY
+// Variable (optional): ALLOWED_ORIGIN  (default https://htet-dotcom.github.io)
+
+const UPSTREAM = {
+  gemini: 'https://generativelanguage.googleapis.com',
+  imdb:   'https://v3.sg.media-imdb.com',
+  wyzie:  'https://sub.wyzie.io',
+  subdl:  'https://api.subdl.com',
+  os:     'https://api.opensubtitles.com',
+};
+// /file?url=... may only download from these hosts
+const FILE_HOSTS = [/^sub\.wyzie\.io$/, /^dl\.subdl\.com$/, /(^|\.)opensubtitles\.(com|org)$/];
+
+export default {
+  async fetch(req, env) {
+    const allowed = env.ALLOWED_ORIGIN || 'https://htet-dotcom.github.io';
+    const origin = req.headers.get('Origin') || '';
+    const cors = {
+      'Access-Control-Allow-Origin': allowed,
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Accept',
+      'Access-Control-Max-Age': '86400',
+      'Vary': 'Origin',
+    };
+    if (origin !== allowed) return new Response('Forbidden origin', { status: 403, headers: cors });
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+
+    const url = new URL(req.url);
+    const [, service, ...rest] = url.pathname.split('/');
+    let target, headers = new Headers();
+    headers.set('Accept', req.headers.get('Accept') || '*/*');
+    if (req.headers.get('Content-Type')) headers.set('Content-Type', req.headers.get('Content-Type'));
+
+    if (service === 'file') {
+      let u;
+      try { u = new URL(url.searchParams.get('url')); } catch { return new Response('Bad url', { status: 400, headers: cors }); }
+      if (u.protocol !== 'https:' || !FILE_HOSTS.some(re => re.test(u.hostname)))
+        return new Response('Host not allowed', { status: 403, headers: cors });
+      target = u;
+    } else if (UPSTREAM[service]) {
+      target = new URL(UPSTREAM[service] + '/' + rest.join('/') + url.search);
+      if (service === 'gemini') target.searchParams.set('key', env.GEMINI_KEY || '');
+      if (service === 'wyzie' && env.WYZIE_KEY) target.searchParams.set('key', env.WYZIE_KEY);
+      if (service === 'subdl') target.searchParams.set('api_key', env.SUBDL_KEY || '');
+      if (service === 'os') {
+        headers.set('Api-Key', env.OS_KEY || '');
+        headers.set('User-Agent', 'MovieRecapMM v1.0');
+      }
+    } else {
+      return new Response('Not found', { status: 404, headers: cors });
+    }
+
+    const upstream = await fetch(target, {
+      method: req.method,
+      headers,
+      body: req.method === 'POST' ? req.body : undefined,
+      redirect: 'follow',
+    });
+    const out = new Headers(upstream.headers);
+    Object.entries(cors).forEach(([k, v]) => out.set(k, v));
+    out.delete('set-cookie');
+    return new Response(upstream.body, { status: upstream.status, headers: out });
+  },
+};

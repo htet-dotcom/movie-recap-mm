@@ -45,9 +45,30 @@
   .check input{width:auto}
   #output{white-space:pre-wrap;min-height:120px;font-size:1.02rem;line-height:1.95}
   #status{font-size:.85rem;color:var(--muted);margin-top:8px;min-height:1.2em}
-  #status.err{color:#ff8080}
+  #status.err,#findStatus.err{color:#ff8080}
+  #findStatus{font-size:.85rem;color:var(--muted);margin-top:8px}
   small.hint{color:var(--muted);font-size:.78rem}
   a{color:var(--accent2)}
+  details.card>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  details.card>summary::-webkit-details-marker{display:none}
+  details.card>summary h2{margin:0}
+  details.card>summary .pill{font-size:.78rem;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
+  details.card>summary .pill.ok{color:var(--ok);border-color:var(--ok)}
+  details.card[open]>summary{margin-bottom:6px}
+  .searchbar{display:flex;gap:8px}
+  .searchbar input{flex:1}
+  .list{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:420px;overflow:auto}
+  .item{display:flex;gap:10px;align-items:center;text-align:left;background:#0d0708;border:1px solid var(--line);
+    border-radius:10px;padding:8px 10px;color:var(--text);font-weight:400;width:100%}
+  .item:hover{border-color:var(--accent)}
+  .item img{width:38px;height:56px;object-fit:cover;border-radius:6px;flex:none;background:#2a1a1c}
+  .item .t{flex:1;min-width:0;font-size:.9rem;line-height:1.45;word-break:break-word}
+  .item .t small{display:block;color:var(--muted);font-size:.76rem}
+  .badge{font-size:.7rem;padding:1px 8px;border-radius:999px;flex:none;font-weight:600}
+  .b-wyzie{background:#1f3b5c;color:#bcd9ff}.b-subdl{background:#24452f;color:#bff0cf}.b-os{background:#4a3416;color:#ffd99b}
+  .srcstat{font-size:.78rem;color:var(--muted);margin-top:6px}
+  .divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin:14px 0 8px}
+  .divider::before,.divider::after{content:"";flex:1;border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -57,12 +78,13 @@
 </header>
 <main>
 
-  <!-- 1. API -->
-  <section class="card">
-    <h2>① Gemini API Key</h2>
-    <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off">
-    <small class="hint">Key ကို မင်းရဲ့ browser ထဲမှာပဲ သိမ်းထားတယ်။ ဘယ် server ကိုမှ မပို့ဘူး (Google ဆီပဲ တိုက်ရိုက်သွားတယ်)။
-      Key မရှိသေးရင် <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> မှာ ယူပါ။</small>
+  <!-- 1. API keys (saved once, auto-filled after) -->
+  <details class="card" id="keysCard" open>
+    <summary><h2>① API Keys</h2><span class="pill" id="keysPill">မထည့်ရသေး</span></summary>
+    <small class="hint">တစ်ခါထည့်ရင် ဒီ browser ထဲမှာ သိမ်းထားပြီး နောက်တစ်ခါ ဖွင့်တိုင်း အလိုလို ဖြည့်ပေးတယ်။ Key တွေကို GitHub repo ထဲမှာ ဘယ်တော့မှ မရေးထားပါဘူး။</small>
+
+    <label>Gemini API key — <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></label>
+    <input id="apiKey" class="cfg" data-k="gemini_key" type="password" placeholder="AIza..." autocomplete="off">
     <div class="row">
       <div>
         <label>Model</label>
@@ -70,11 +92,51 @@
       </div>
     </div>
     <div class="btns"><button class="ghost" id="loadModels">Model စာရင်း ဆွဲယူမယ်</button></div>
-  </section>
+
+    <div class="divider">Subtitle ရှာဖို့</div>
+    <label>Wyzie Subs key — <a href="https://sub.wyzie.io" target="_blank" rel="noopener">sub.wyzie.io</a> (တစ်ရက် 1,000)</label>
+    <input id="wyzieKey" class="cfg" data-k="wyzie_key" type="password" autocomplete="off">
+    <label>SubDL API key — <a href="https://subdl.com/panel/api" target="_blank" rel="noopener">subdl.com</a> (search 2,000 / download 50)</label>
+    <input id="subdlKey" class="cfg" data-k="subdl_key" type="password" autocomplete="off">
+    <label>OpenSubtitles API key — <a href="https://www.opensubtitles.com/consumers" target="_blank" rel="noopener">opensubtitles.com/consumers</a> (fallback)</label>
+    <input id="osKey" class="cfg" data-k="os_key" type="password" autocomplete="off">
+
+    <div class="divider">Proxy (ရှိရင် ပိုလုံခြုံ)</div>
+    <label>Proxy URL — <code>worker.js</code> ကို Cloudflare Workers မှာ တင်ထားရင် (key တွေ server ပေါ်မှာပဲ ရှိမယ်)</label>
+    <input id="proxyUrl" class="cfg" data-k="proxy_url" type="url" placeholder="https://movie-recap.xxx.workers.dev" autocomplete="off">
+    <small class="hint">Proxy ထည့်ထားရင် အပေါ်က key တွေ မလိုတော့ဘူး။ Proxy က key ထည့်ပြီး ခေါ်ပေးမယ်။</small>
+
+    <div class="btns">
+      <button class="ghost" id="copySetup">📲 Setup link copy (ဖုန်းမှာ key အလိုလိုဖြည့်ဖို့)</button>
+      <button class="ghost" id="clearKeys">Key တွေ ဖျက်မယ်</button>
+    </div>
+    <small class="hint">Setup link ထဲမှာ key တွေ ပါတယ် — ကိုယ့်ဖုန်း/ကွန်ပျူတာ ကိုပဲ ပို့ပါ၊ ဘယ်သူ့ကိုမှ မမျှပါနဲ့။</small>
+  </details>
 
   <!-- 2. SRT -->
   <section class="card">
     <h2>② ရုပ်ရှင် SRT ဖိုင်</h2>
+    <label>ရုပ်ရှင်နာမည် (သို့) IMDb ID ရိုက်ပြီး subtitle ရှာမယ်</label>
+    <form class="searchbar" id="searchForm">
+      <input id="q" placeholder="ဥပမာ Inception / tt1375666" enterkeyhint="search" autocomplete="off">
+      <button id="searchBtn" type="submit">🔍 ရှာ</button>
+    </form>
+    <div class="row">
+      <div><label>ဘာသာ</label>
+        <select id="lang">
+          <option value="en">English</option>
+          <option value="my">မြန်မာ</option>
+        </select></div>
+      <div><label>Season (series ဆိုရင်)</label><input id="season" inputmode="numeric" placeholder="1"></div>
+      <div><label>Episode</label><input id="episode" inputmode="numeric" placeholder="1"></div>
+    </div>
+    <div class="list" id="movieList"></div>
+    <div id="findStatus"></div>
+    <div class="srcstat" id="srcStat"></div>
+    <div class="list" id="subList"></div>
+    <div class="btns" id="moreBox" hidden><button class="ghost" id="moreOS">OpenSubtitles မှာပါ ထပ်ရှာ</button></div>
+
+    <div class="divider">ဒါမှမဟုတ် ဖိုင်ကို ကိုယ်တိုင်ထည့်</div>
     <div class="drop" id="drop">📄 .srt ဖိုင်ကို ဒီမှာ နှိပ်ပြီးရွေး (သို့) ဆွဲထည့်ပါ
       <input type="file" id="file" accept=".srt,.txt,.vtt" hidden>
     </div>
@@ -191,8 +253,8 @@ function compact(cues){
   return out.map(g => `[${fmt(g.sec)}] ${g.parts.join(' ')}`).join('\n');
 }
 // Decode bytes: try UTF-8, fall back to windows-1252 if it looks broken
-async function readFileText(file){
-  const buf = await file.arrayBuffer();
+async function readFileText(file){ return decodeBytes(await file.arrayBuffer()); }
+function decodeBytes(buf){
   let t = new TextDecoder('utf-8').decode(buf);
   if ((t.match(/�/g)||[]).length > 20){
     try { t = new TextDecoder('windows-1252').decode(buf) } catch(e){}
@@ -258,18 +320,70 @@ ${subText}
 /* ---------- state + UI wiring ---------- */
 let subText = '', fileName = 'recap', controller = null;
 
-$('apiKey').value = store.get('gemini_key') || '';
-$('apiKey').addEventListener('change', e => store.set('gemini_key', e.target.value.trim()));
+/* ---------- API keys: saved in localStorage, auto-filled ---------- */
+const CFG_KEYS = ['gemini_key','wyzie_key','subdl_key','os_key','proxy_url'];
+const cfg = k => (store.get(k) || '').trim();
+const proxy = () => cfg('proxy_url').replace(/\/+$/, '');
+
+// "#setup=..." link → save keys on this device, then strip it from the address bar
+(function importSetupLink(){
+  const m = location.hash.match(/^#setup=(.+)$/);
+  if (!m) return;
+  try{
+    const data = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+    CFG_KEYS.forEach(k => { if (typeof data[k] === 'string' && data[k]) store.set(k, data[k]); });
+    if (data.gemini_model) store.set('gemini_model', data.gemini_model);
+    setTimeout(() => setStatus('Setup link ထဲက key တွေ သိမ်းပြီးပြီ ✓'), 0);
+  }catch(e){ setTimeout(() => setStatus('Setup link ဖတ်မရပါ', true), 0); }
+  history.replaceState(null, '', location.pathname + location.search);
+})();
+
+document.querySelectorAll('.cfg').forEach(inp => {
+  inp.value = cfg(inp.dataset.k);
+  inp.addEventListener('change', () => { store.set(inp.dataset.k, inp.value.trim()); refreshKeysPill(); });
+});
+function refreshKeysPill(){
+  const hasGemini = !!(cfg('gemini_key') || proxy());
+  const subs = proxy() ? 3 : ['wyzie_key','subdl_key','os_key'].filter(k => cfg(k)).length;
+  const pill = $('keysPill');
+  pill.textContent = hasGemini ? (proxy() ? 'Proxy ✓' : `Gemini ✓ · Subtitle key ${subs}/3`) : 'Gemini key မထည့်ရသေး';
+  pill.className = 'pill' + (hasGemini ? ' ok' : '');
+  return hasGemini;
+}
+if (refreshKeysPill()) $('keysCard').open = false;   // keys ready → keep the card folded
+
+$('copySetup').onclick = async () => {
+  const data = {}; CFG_KEYS.forEach(k => { if (cfg(k)) data[k] = cfg(k); });
+  if (cfg('gemini_model')) data.gemini_model = cfg('gemini_model');
+  if (!Object.keys(data).length) return setStatus('Key တစ်ခုမှ မထည့်ရသေးပါ', true);
+  const link = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  await copyText(link);
+  setStatus('Setup link copy ပြီးပြီ ✓ — ကိုယ့်ဖုန်းမှာ ဖွင့်လိုက်ရင် key တွေ အလိုလိုဖြည့်မယ်');
+};
+$('clearKeys').onclick = () => {
+  if (!confirm('ဒီ browser ထဲက key တွေ အားလုံး ဖျက်မလား?')) return;
+  CFG_KEYS.forEach(k => { try{ localStorage.removeItem(k) }catch(e){} });
+  document.querySelectorAll('.cfg').forEach(i => i.value = '');
+  refreshKeysPill(); setStatus('Key တွေ ဖျက်ပြီးပြီ');
+};
+
+// Gemini URL: through the proxy if set (proxy adds the key), else direct with the saved key
+function geminiUrl(path, params = {}){
+  const q = new URLSearchParams(params);
+  if (proxy()) return `${proxy()}/gemini${path}?${q}`;
+  q.set('key', $('apiKey').value.trim());
+  return `https://generativelanguage.googleapis.com${path}?${q}`;
+}
+
 const savedModel = store.get('gemini_model');
 if (savedModel){ $('model').innerHTML = `<option>${savedModel}</option>`; }
 $('model').addEventListener('change', e => store.set('gemini_model', e.target.value));
 
 $('loadModels').onclick = async () => {
-  const key = $('apiKey').value.trim();
-  if (!key) return setStatus('API key အရင်ထည့်ပါ', true);
+  if (!$('apiKey').value.trim() && !proxy()) return setStatus('API key အရင်ထည့်ပါ', true);
   setStatus('Model စာရင်း ယူနေတယ်…');
   try{
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(key)}`);
+    const r = await fetch(geminiUrl('/v1beta/models', {pageSize: 200}));
     const j = await r.json();
     if (!r.ok) throw new Error(j.error?.message || r.status);
     const names = (j.models||[])
@@ -293,20 +407,23 @@ drop.ondragleave = () => drop.classList.remove('hover');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('hover'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
 $('file').onchange = e => { if (e.target.files[0]) loadFile(e.target.files[0]); };
 
-async function loadFile(file){
-  const raw = await readFileText(file);
+async function loadFile(file){ loadSubtitleText(file.name, await readFileText(file)); }
+
+function loadSubtitleText(name, raw, meta){
   const cues = parseSubtitles(raw);
-  if (!cues.length){ $('srtStat').innerHTML = '⚠️ ဒီဖိုင်ထဲမှာ subtitle မတွေ့ပါ'; subText=''; return; }
+  if (!cues.length){ $('srtStat').textContent = '⚠️ ဒီဖိုင်ထဲမှာ subtitle မတွေ့ပါ'; subText=''; return false; }
   subText = compact(cues);
-  fileName = file.name.replace(/\.[^.]+$/, '');
+  fileName = name.replace(/\.[^.]+$/, '') || 'recap';
   const dur = fmt(cues[cues.length-1].sec);
-  $('srtStat').innerHTML = `✓ <b>${file.name}</b> — စာကြောင်း ${cues.length} ကြောင်း၊ ကြာချိန် ~${dur}`;
+  $('srtStat').innerHTML = `✓ <b>${esc(name)}</b> — စာကြောင်း ${cues.length} ကြောင်း၊ ကြာချိန် ~${dur}`;
+  if (meta){ $('title').value = meta.title || $('title').value; if (meta.year) $('year').value = meta.year; return true; }
   if (!$('title').value){
     // guess title from file name: "Clayface.2026.1080p.WEB" -> "Clayface", 2026
     const m = fileName.replace(/[._]/g,' ').match(/^(.*?)\s*\(?((?:19|20)\d{2})\)?/);
     if (m){ $('title').value = m[1].trim(); if (!$('year').value) $('year').value = m[2]; }
     else $('title').value = fileName.replace(/[._]/g,' ');
   }
+  return true;
 }
 
 // copy prompt
@@ -320,9 +437,9 @@ $('copyPrompt').onclick = async () => {
 $('go').onclick = async () => {
   const key = $('apiKey').value.trim();
   const model = $('model').value.trim();
-  if (!key) return setStatus('API key အရင်ထည့်ပါ', true);
-  if (!subText) return setStatus('SRT ဖိုင် အရင်ထည့်ပါ', true);
-  store.set('gemini_key', key);
+  if (!key && !proxy()) return setStatus('API key အရင်ထည့်ပါ', true);
+  if (!subText) return setStatus('SRT ဖိုင် အရင်ထည့်ပါ (သို့) အပေါ်မှာ ရှာပါ', true);
+  if (key) store.set('gemini_key', key);
 
   const prompt = buildPrompt(subText);
   $('output').textContent = '';
@@ -332,7 +449,7 @@ $('go').onclick = async () => {
   controller = new AbortController();
   let full = '';
   try{
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`, {
+    const r = await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`, {alt: 'sse'}), {
       method:'POST', signal: controller.signal,
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({
@@ -392,6 +509,259 @@ $('dlOut').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = `${fileName}_recap_mm.txt`; a.click(); URL.revokeObjectURL(a.href);
 };
+
+/* ---------- subtitle search: Wyzie + SubDL first, OpenSubtitles as fallback ---------- */
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// Where each service lives. With a proxy, the proxy adds the keys; without one, the saved keys are added here.
+const SERVICES = {
+  imdb:  {base:'https://v3.sg.media-imdb.com'},
+  wyzie: {base:'https://sub.wyzie.io',          keyParam:'key',     cfgKey:'wyzie_key'},
+  subdl: {base:'https://api.subdl.com',         keyParam:'api_key', cfgKey:'subdl_key'},
+  os:    {base:'https://api.opensubtitles.com', keyHeader:'Api-Key', cfgKey:'os_key'}
+};
+const hasService = name => !!(proxy() || !SERVICES[name].cfgKey || cfg(SERVICES[name].cfgKey));
+
+async function callService(name, path, params = {}, init = {}){
+  const s = SERVICES[name];
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k,v]) => { if (v !== '' && v != null) q.set(k, v); });
+  const headers = {Accept:'application/json', ...(init.headers || {})};
+  let url;
+  if (proxy()) url = `${proxy()}/${name}${path}`;
+  else {
+    url = s.base + path;
+    if (s.keyParam && cfg(s.cfgKey)) q.set(s.keyParam, cfg(s.cfgKey));
+    if (s.keyHeader){ headers[s.keyHeader] = cfg(s.cfgKey); headers['X-User-Agent'] = 'MovieRecapMM v1.0'; }
+  }
+  const qs = q.toString();
+  let r;
+  try{ r = await fetch(qs ? `${url}?${qs}` : url, {...init, headers}); }
+  catch(e){ throw new Error(proxy() ? 'proxy ကို ဆက်သွယ်မရ' : 'browser ကနေ တိုက်ရိုက်ခေါ်ခွင့်မပေးဘူး (CORS) — Proxy သုံးပါ'); }
+  let j = null; try{ j = await r.json(); }catch(e){}
+  if (!r.ok) throw new Error((j && (j.message || j.error || j.errors?.[0])) || `HTTP ${r.status}`);
+  return j;
+}
+// Download a subtitle file (absolute URL) as bytes
+async function fetchFile(url){
+  const target = proxy() ? `${proxy()}/file?url=${encodeURIComponent(url)}` : url;
+  let r;
+  try{ r = await fetch(target); }
+  catch(e){ throw new Error(proxy() ? 'proxy ကို ဆက်သွယ်မရ' : 'ဖိုင်ကို browser ကနေ တိုက်ရိုက် download ခွင့်မပေးဘူး (CORS) — Proxy သုံးပါ'); }
+  if (!r.ok) throw new Error(`download မရ (HTTP ${r.status})`);
+  return r.arrayBuffer();
+}
+
+let jszipLoading = null;
+function loadJSZip(){
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  return jszipLoading ||= new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.onload = () => ok(window.JSZip); s.onerror = () => fail(new Error('zip library မရ'));
+    document.head.appendChild(s);
+  });
+}
+// bytes → [{name, text}] (unzips SubDL-style .zip packs)
+async function extractSubs(buf, fallbackName){
+  const u8 = new Uint8Array(buf);
+  if (u8[0] === 0x50 && u8[1] === 0x4B){
+    const zip = await (await loadJSZip()).loadAsync(buf);
+    const files = Object.values(zip.files).filter(f => !f.dir && /\.(srt|vtt|ass|ssa|sub|txt)$/i.test(f.name));
+    const out = [];
+    for (const f of files) out.push({name: f.name.split('/').pop(), text: decodeBytes(await f.async('arraybuffer'))});
+    return out.sort((a,b) => a.name.localeCompare(b.name, undefined, {numeric:true}));
+  }
+  return [{name: fallbackName, text: decodeBytes(buf)}];
+}
+
+function findStatus(msg, err=false){ $('findStatus').textContent = msg; $('findStatus').className = err ? 'err' : ''; }
+const srcLabel = {wyzie:'Wyzie', subdl:'SubDL', os:'OpenSubtitles'};
+let picked = null;          // the movie the user chose
+let subResults = [];        // merged subtitle list
+let srcState = {};
+
+function episodeOpts(){
+  const season = $('season').value.trim(), episode = $('episode').value.trim();
+  return {season, episode, tv: !!season || !!(picked && picked.tv)};
+}
+function showSrcStat(){
+  $('srcStat').textContent = Object.entries(srcState).map(([k,v]) => `${srcLabel[k]}: ${v}`).join(' · ');
+}
+
+// Step 1 — find the movie (IMDb suggestions; SubDL / OpenSubtitles if that fails)
+async function findMovies(q){
+  if (/^tt\d{5,}$/i.test(q)) return [{id: q.toLowerCase(), title: q, year: '', tv: false}];
+  const errs = [];
+  try{
+    const first = (q.match(/[a-z0-9]/i)?.[0] || 'x').toLowerCase();
+    const j = await callService('imdb', `/suggestion/${first}/${encodeURIComponent(q.toLowerCase())}.json`);
+    const list = (j.d || []).filter(d => /^tt/.test(d.id)).map(d => ({
+      id: d.id, title: d.l, year: d.y || '', kind: d.q || '', tv: /tv ?(series|mini)/i.test(d.q || d.qid || ''),
+      poster: d.i?.imageUrl ? d.i.imageUrl.replace(/\._V1_.*?\./, '._V1_UX80.') : ''
+    }));
+    if (list.length) return list;
+  }catch(e){ errs.push('IMDb: ' + e.message); }
+  if (hasService('subdl')){
+    try{
+      const j = await callService('subdl', '/api/v1/subtitles', {film_name: q, subs_per_page: 1});
+      const list = (j.results || []).filter(r => r.imdb_id).map(r => ({id: r.imdb_id, title: r.name, year: r.year || (r.first_air_date||'').slice(0,4), kind: r.type, tv: r.type === 'tv'}));
+      if (list.length) return list;
+    }catch(e){ errs.push('SubDL: ' + e.message); }
+  }
+  if (hasService('os')){
+    try{
+      const j = await callService('os', '/api/v1/features', {query: q});
+      const list = (j.data || []).map(d => d.attributes).filter(a => a && a.imdb_id).map(a => ({
+        id: 'tt' + String(a.imdb_id).padStart(7, '0'), title: a.title, year: a.year || '', kind: a.feature_type, tv: /tv|episode/i.test(a.feature_type || '')}));
+      if (list.length) return list;
+    }catch(e){ errs.push('OpenSubtitles: ' + e.message); }
+  }
+  if (errs.length) throw new Error(errs.join(' · '));
+  return [];
+}
+
+// Step 2 — subtitles for the chosen movie
+async function searchWyzie(m, o){
+  const lang = $('lang').value;
+  const j = await callService('wyzie', '/search', {id: m.id, language: lang, format: 'srt', season: o.season, episode: o.episode});
+  return (Array.isArray(j) ? j : []).map(r => ({
+    src:'wyzie', url: r.url,
+    name: r.release || r.fileName || r.media || m.title,
+    info: [r.display || r.language, r.source, r.isHearingImpaired ? 'HI' : ''].filter(Boolean).join(' · ')
+  }));
+}
+async function searchSubDL(m, o){
+  const j = await callService('subdl', '/api/v1/subtitles', {
+    imdb_id: m.id, type: o.tv ? 'tv' : 'movie', languages: $('lang').value.toUpperCase(),
+    season_number: o.season, episode_number: o.episode, subs_per_page: 30
+  });
+  if (j && j.status === false) throw new Error(j.error || 'မတွေ့ပါ');
+  return (j.subtitles || []).map(s => ({
+    src:'subdl', url: 'https://dl.subdl.com' + s.url,
+    name: s.release_name || s.name,
+    info: [s.lang || s.language, s.full_season ? 'season pack' : (s.episode ? `E${s.episode}` : ''), s.hi ? 'HI' : '', s.author].filter(Boolean).join(' · ')
+  }));
+}
+async function searchOS(m, o){
+  const j = await callService('os', '/api/v1/subtitles', {
+    imdb_id: m.id.replace(/^tt0*/, ''), languages: $('lang').value,
+    season_number: o.season, episode_number: o.episode, order_by: 'download_count'
+  });
+  return (j.data || []).map(d => d.attributes).filter(a => a && a.files && a.files[0]).map(a => ({
+    src:'os', fileId: a.files[0].file_id,
+    name: a.release || a.files[0].file_name,
+    info: [a.language, a.download_count ? `⬇ ${a.download_count}` : '', a.hearing_impaired ? 'HI' : ''].filter(Boolean).join(' · ')
+  }));
+}
+const SEARCHERS = {wyzie: searchWyzie, subdl: searchSubDL, os: searchOS};
+
+async function runSources(names){
+  const o = episodeOpts();
+  await Promise.all(names.map(async n => {
+    if (!hasService(n)){ srcState[n] = 'key မထည့်ရသေး'; showSrcStat(); return; }
+    srcState[n] = 'ရှာနေတယ်…'; showSrcStat();
+    try{
+      const list = await SEARCHERS[n](picked, o);
+      subResults.push(...list); srcState[n] = `${list.length} ခု`;
+    }catch(e){ srcState[n] = '⚠️ ' + e.message; }
+    showSrcStat(); renderSubs();
+  }));
+}
+
+function renderMovies(list){
+  $('movieList').innerHTML = '';
+  list.slice(0, 10).forEach(m => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
+    b.innerHTML = `${m.poster ? `<img src="${esc(m.poster)}" alt="" loading="lazy">` : '<img alt="">'}
+      <span class="t">${esc(m.title)} ${m.year ? `(${esc(m.year)})` : ''}<small>${esc([m.kind, m.id].filter(Boolean).join(' · '))}</small></span>`;
+    b.onclick = () => pickMovie(m);
+    $('movieList').appendChild(b);
+  });
+}
+function renderSubs(){
+  const box = $('subList'); box.innerHTML = '';
+  const order = {wyzie:0, subdl:1, os:2};
+  subResults.sort((a,b) => order[a.src] - order[b.src]).forEach(s => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
+    b.innerHTML = `<span class="badge b-${s.src}">${srcLabel[s.src]}</span><span class="t">${esc(s.name)}<small>${esc(s.info)}</small></span>`;
+    b.onclick = () => useSubtitle(s, b);
+    box.appendChild(b);
+  });
+}
+
+async function pickMovie(m){
+  picked = m;
+  $('movieList').innerHTML = '';
+  const b = document.createElement('div'); b.className = 'stat';
+  b.innerHTML = `🎬 <b>${esc(m.title)}</b> ${m.year ? `(${esc(m.year)})` : ''} — subtitle ရှာနေတယ်… <a href="#" id="backToMovies">ပြန်ရွေး</a>`;
+  $('movieList').appendChild(b);
+  $('backToMovies').onclick = e => { e.preventDefault(); $('searchForm').requestSubmit(); };
+  if (m.tv && !$('season').value) findStatus('Series ဖြစ်ရင် Season / Episode ထည့်ပြီး ပြန်ရှာပါ');
+  subResults = []; srcState = {}; $('subList').innerHTML = ''; $('moreBox').hidden = true;
+  await runSources(['wyzie', 'subdl']);
+  if (!subResults.length) await runSources(['os']);       // rare movie → OpenSubtitles fallback
+  else $('moreBox').hidden = false;
+  if (!subResults.length) findStatus('Subtitle မတွေ့ပါ — ဘာသာ (သို့) Season/Episode ပြောင်းပြီး ပြန်စမ်းပါ', true);
+  else findStatus(`Subtitle ${subResults.length} ခု တွေ့တယ် — တစ်ခုကို နှိပ်ပါ`);
+}
+$('moreOS').onclick = async () => { $('moreBox').hidden = true; await runSources(['os']); };
+
+$('searchForm').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return findStatus('ရုပ်ရှင်နာမည် ရိုက်ထည့်ပါ', true);
+  $('subList').innerHTML = ''; $('srcStat').textContent = ''; $('moreBox').hidden = true; $('movieList').innerHTML = '';
+  $('searchBtn').disabled = true; findStatus(`"${q}" ကို ရှာနေတယ်…`);
+  try{
+    const list = await findMovies(q);
+    if (!list.length) return findStatus('ရုပ်ရှင် မတွေ့ပါ — နာမည်ကို အင်္ဂလိပ်လို ရိုက်ကြည့်ပါ (သို့) IMDb ID (tt…) ထည့်ပါ', true);
+    if (list.length === 1) return pickMovie(list[0]);
+    renderMovies(list); findStatus('ဘယ်ကားလဲ ရွေးပါ');
+  }catch(err){ findStatus('ရှာမရပါ: ' + err.message, true); }
+  finally{ $('searchBtn').disabled = false; }
+};
+
+async function useSubtitle(s, btn){
+  const old = btn.innerHTML; btn.disabled = true;
+  findStatus(`${srcLabel[s.src]} ကနေ download လုပ်နေတယ်…`);
+  try{
+    let url = s.url;
+    if (s.src === 'os'){
+      const j = await callService('os', '/api/v1/download', {}, {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({file_id: s.fileId})
+      });
+      if (!j.link) throw new Error(j.message || 'download link မရ');
+      url = j.link;
+      if (j.remaining != null) findStatus(`OpenSubtitles — ဒီနေ့ download ${j.remaining} ခု ကျန်သေးတယ်`);
+    }
+    const files = await extractSubs(await fetchFile(url), (s.name || 'subtitle') + '.srt');
+    if (!files.length) throw new Error('zip ထဲမှာ subtitle ဖိုင် မရှိ');
+    const meta = picked ? {title: picked.title, year: picked.year} : null;
+    let chosen = files[0];
+    if (files.length > 1){
+      const ep = $('episode').value.trim(), se = $('season').value.trim();
+      const re = ep ? new RegExp(`S0*${se || '\\d+'}\\s*E0*${ep}(?!\\d)|\\b0*${se || 1}x0*${ep}(?!\\d)`, 'i') : null;
+      chosen = (re && files.find(f => re.test(f.name))) || null;
+      if (!chosen){ return renderFilePicker(files, meta); }
+    }
+    if (loadSubtitleText(chosen.name, chosen.text, meta)){
+      findStatus(`✓ ${chosen.name} ထည့်ပြီးပြီ — ③ မှာ ပုံစံရွေးပြီး ထုတ်လို့ရပြီ`);
+      $('srtStat').scrollIntoView({behavior:'smooth', block:'center'});
+    } else findStatus('ဒီဖိုင်ထဲမှာ subtitle မတွေ့ပါ — နောက်တစ်ခု စမ်းပါ', true);
+  }catch(e){ findStatus('Download မရပါ: ' + e.message, true); }
+  finally{ btn.disabled = false; btn.innerHTML = old; }
+}
+function renderFilePicker(files, meta){
+  const box = $('subList'); box.innerHTML = '';
+  findStatus(`Zip ထဲမှာ ဖိုင် ${files.length} ခု ပါတယ် — တစ်ခု ရွေးပါ`);
+  files.forEach(f => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
+    b.innerHTML = `<span class="t">${esc(f.name)}</span>`;
+    b.onclick = () => { if (loadSubtitleText(f.name, f.text, meta)) findStatus(`✓ ${f.name} ထည့်ပြီးပြီ`); };
+    box.appendChild(b);
+  });
+}
 
 // restore last output
 const last = store.get('last_output');
