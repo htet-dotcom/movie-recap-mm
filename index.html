@@ -118,6 +118,9 @@
     <label>OpenSubtitles API key — <a href="https://www.opensubtitles.com/consumers" target="_blank" rel="noopener">opensubtitles.com/consumers</a> (fallback)</label>
     <input id="osKey" class="cfg" data-k="os_key" type="password" autocomplete="off">
 
+    <label>DeepSeek API key — <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">platform.deepseek.com</a> (Proxy သုံးရင် မလို)</label>
+    <input id="deepseekKey" class="cfg" data-k="deepseek_key" type="password" autocomplete="off">
+
     <div class="divider">Proxy (ရှိရင် ပိုလုံခြုံ)</div>
     <label>Proxy URL — <code>worker.js</code> ကို Cloudflare Workers မှာ တင်ထားရင် (key တွေ server ပေါ်မှာပဲ ရှိမယ်)</label>
     <input id="proxyUrl" class="cfg" data-k="proxy_url" type="url" placeholder="https://movie-recap-mm.generationteams2021.workers.dev (built-in)" autocomplete="off">
@@ -458,7 +461,7 @@ let subText = '', fileName = 'recap', controller = null;
 let rawSub = '', rawSubName = '';   // the subtitle file as loaded, for 💾 .srt save
 
 /* ---------- API keys: saved in localStorage, auto-filled ---------- */
-const CFG_KEYS = ['gemini_key','wyzie_key','subdl_key','os_key','proxy_url'];
+const CFG_KEYS = ['gemini_key','wyzie_key','subdl_key','os_key','deepseek_key','proxy_url'];
 const cfg = k => (store.get(k) || '').trim();
 // Built-in proxy (Cloudflare Worker holding the keys) — every device works without entering keys.
 // A Proxy URL typed in ① overrides it.
@@ -519,6 +522,14 @@ const DEFAULT_OUTRO = 'ဒီဇာတ်ကားကို မြန်မာ�
 $('outro').value = store.get('outro_text') ?? DEFAULT_OUTRO;
 $('outro').addEventListener('change', e => store.set('outro_text', e.target.value.trim()));
 
+// DeepSeek: through the proxy (key stays on the server), or direct with a key saved in ①
+function deepseekUrl(){ return proxy() ? `${proxy()}/deepseek/chat/completions` : 'https://api.deepseek.com/chat/completions'; }
+function deepseekHeaders(){
+  const h = {'Content-Type':'application/json'};
+  if (!proxy() && cfg('deepseek_key')) h.Authorization = 'Bearer ' + cfg('deepseek_key');
+  return h;
+}
+
 /* ---------- Gemini models: best first; busy/over-quota models fall through to the next ---------- */
 const MODELS = [
   {id:'gemini-4-hydrogen', label:'Gemini 4 Hydrogen — အကောင်းဆုံး (free key နဲ့ရ)', free:true},
@@ -529,8 +540,11 @@ const MODELS = [
   {id:'gemini-4-neon',     label:'Gemini 4 Neon — ပိုနက်နက်နဲနဲ (💳 billing လို)', free:false},
   {id:'gemini-4-carbon',   label:'Gemini 4 Carbon — အစွမ်းအထက်ဆုံး (💳 billing လို)', free:false},
   {id:'gemini-4-argon',    label:'Gemini 4 Argon (💳 billing လို)', free:false},
-  {id:'gemini-3.1-pro-preview', label:'Gemini 3.1 Pro (💳 billing လို)', free:false}
+  {id:'gemini-3.1-pro-preview', label:'Gemini 3.1 Pro (💳 billing လို)', free:false},
+  {id:'deepseek-chat',     label:'DeepSeek Chat — မြန်၊ ဈေးပေါ (DeepSeek key လို)', free:false, provider:'deepseek'},
+  {id:'deepseek-reasoner', label:'DeepSeek Reasoner — ပိုစဉ်းစား၊ ပိုနှေး (DeepSeek key လို)', free:false, provider:'deepseek'}
 ];
+const isDeepSeek = id => /^deepseek/.test(id);
 const MODEL_KEY = 'gemini_model_v2';
 if (store.get('fast_mode') === '0') $('fast').checked = false;
 $('fast').addEventListener('change', e => store.set('fast_mode', e.target.checked ? '1' : '0'));           // new key: everyone starts on the best model
@@ -540,14 +554,17 @@ function renderModels(extra = []){
   const known = new Set(MODELS.map(m => m.id));
   $('model').innerHTML =
     `<optgroup label="✅ Free key နဲ့ ရတယ်">${MODELS.filter(m => m.free).map(opt).join('')}</optgroup>` +
-    `<optgroup label="💳 Google AI Studio မှာ billing ဖွင့်မှ ရတယ်">${MODELS.filter(m => !m.free).map(opt).join('')}</optgroup>` +
+    `<optgroup label="💳 Google AI Studio မှာ billing ဖွင့်မှ ရတယ်">${MODELS.filter(m => !m.free && !m.provider).map(opt).join('')}</optgroup>` +
+    `<optgroup label="🐋 DeepSeek (platform.deepseek.com မှာ ငွေဖြည့်ထားရမယ်)">${MODELS.filter(m => m.provider === 'deepseek').map(opt).join('')}</optgroup>` +
     (extra.filter(n => !known.has(n)).length ? `<optgroup label="အခြား">${extra.filter(n => !known.has(n)).map(n => opt({id:n})).join('')}</optgroup>` : '');
   if (!$('model').value) $('model').value = MODELS[0].id;
   modelHint();
 }
 function modelHint(){
   const m = MODELS.find(x => x.id === $('model').value);
-  $('modelHint').textContent = m && !m.free
+  $('modelHint').textContent = m && m.provider === 'deepseek'
+    ? 'DeepSeek — Cloudflare worker မှာ DEEPSEEK_KEY ထည့်ထားရမယ်။ မရရင် Gemini free model နဲ့ အလိုလို ပြန်ကြိုးစားမယ်။'
+    : m && !m.free
     ? 'ဒီ model က free key နဲ့ မရဘူး — aistudio.google.com မှာ billing ဖွင့်ထားမှ ရမယ်။ မရရင် free model နဲ့ အလိုလို ပြန်ကြိုးစားမယ်။'
     : 'Model လူများနေရင် (သို့) quota ပြည့်နေရင် အောက်က model နဲ့ အလိုလို ပြန်ကြိုးစားမယ်။';
 }
@@ -556,7 +573,7 @@ $('model').addEventListener('change', e => { store.set(MODEL_KEY, e.target.value
 // order to try: the chosen model, then the free models below it (best first)
 function modelChain(first){
   const free = MODELS.filter(m => m.free).map(m => m.id);
-  return [first, ...free.filter(id => id !== first)];
+  return [...new Set([first, ...free, 'deepseek-chat'])];
 }
 
 $('loadModels').onclick = async () => {
@@ -724,16 +741,22 @@ $('go').onclick = async () => {
     for (const m of chain){
       used = m;
       let fast = $('fast').checked, r;
+      const ds = isDeepSeek(m);
       while (true){
-        r = await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent`, {alt: 'sse'}), {
-          method:'POST', signal: controller.signal, headers:{'Content-Type':'application/json'}, body: makeBody(fast)
-        });
-        if (r.status === 400 && fast){ fast = false; continue; }   // this model doesn't take the thinking setting
+        r = ds
+          ? await fetch(deepseekUrl(), {
+              method:'POST', signal: controller.signal, headers: deepseekHeaders(),
+              body: JSON.stringify({model: m, stream: true, temperature: 0.8, max_tokens: 8192, messages:[{role:'user', content: prompt}]})
+            })
+          : await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent`, {alt: 'sse'}), {
+              method:'POST', signal: controller.signal, headers:{'Content-Type':'application/json'}, body: makeBody(fast)
+            });
+        if (!ds && r.status === 400 && fast){ fast = false; continue; }   // this model doesn't take the thinking setting
         break;
       }
       if (!r.ok){
         let msg = r.status; try{ msg = (await r.json()).error.message }catch(e){}
-        failModel(m, r.status, msg); continue;
+        failModel(m, ds && [401, 402].includes(r.status) ? 429 : r.status, ds && r.status === 401 ? 'DeepSeek key မထည့်ရသေး/မှား' : ds && r.status === 402 ? 'DeepSeek ငွေမလောက်' : msg); continue;
       }
       if (tried.length) setStatus(`${m} က ဖတ်နေတယ်… (${tried.join(' · ')})`);
       const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '', streamErr = null;
@@ -745,8 +768,20 @@ $('go').onclick = async () => {
         while ((i = buf.indexOf('\n')) >= 0){
           const line = buf.slice(0,i).trim(); buf = buf.slice(i+1);
           if (!line.startsWith('data:')) continue;      // ": ping" keep-alive lines from the proxy
+          if (line === 'data: [DONE]') continue;
           let j; try{ j = JSON.parse(line.slice(5)); }catch(e){ continue; }
           if (j.error){ streamErr = j.error; break reading; }
+          if (ds){                                        // DeepSeek (OpenAI-style) chunks
+            const ch = j.choices?.[0], t = ch?.delta?.content || '';
+            if (t){
+              if (!prog.tFirst) prog.tFirst = performance.now();
+              full += t; prog.chars = visibleChars(full);
+              $('output').textContent = full; updateStats(full); setStatus(`${used} ရေးနေတယ်…`);
+              if (full.length === t.length) refreshButtons();
+            }
+            if (ch?.finish_reason) finish = ch.finish_reason === 'length' ? 'MAX_TOKENS' : 'STOP';
+            continue;
+          }
           if (j.promptFeedback?.blockReason) throw new Error('Gemini က ပိတ်လိုက်တယ်: ' + j.promptFeedback.blockReason);
           const c = j.candidates?.[0];
           const t = (c?.content?.parts||[]).filter(p => !p.thought).map(p => p.text||'').join('');
@@ -759,6 +794,7 @@ $('go').onclick = async () => {
           if (c?.finishReason) finish = c.finishReason;
         }
       }
+      if (streamErr && ds && [401, 402].includes(+streamErr.code)) streamErr = {code: 429, message: +streamErr.code === 401 ? 'DeepSeek key မထည့်ရသေး/မှား' : 'DeepSeek ငွေမလောက်'};
       if (streamErr){
         if (full) throw new Error(`ရေးနေတုန်း ပြတ်သွားတယ် (${streamErr.message || streamErr.code}) — ရသလောက် အပေါ်မှာ ရှိတယ်`);
         failModel(m, streamErr.code, streamErr.message || streamErr.code); continue;
