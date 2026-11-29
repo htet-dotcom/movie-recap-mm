@@ -541,23 +541,24 @@ const MODELS = [
   {id:'gemini-4-carbon',   label:'Gemini 4 Carbon — အစွမ်းအထက်ဆုံး (💳 billing လို)', free:false},
   {id:'gemini-4-argon',    label:'Gemini 4 Argon (💳 billing လို)', free:false},
   {id:'gemini-3.1-pro-preview', label:'Gemini 3.1 Pro (💳 billing လို)', free:false},
-  {id:'deepseek-chat',     label:'DeepSeek Chat — မြန်၊ ဈေးပေါ (DeepSeek key လို)', free:false, provider:'deepseek'},
-  {id:'deepseek-reasoner', label:'DeepSeek Reasoner — ပိုစဉ်းစား၊ ပိုနှေး (DeepSeek key လို)', free:false, provider:'deepseek'}
+  {id:'deepseek-flash',    label:'DeepSeek V4.1 Flash — အမြန်ဆုံး ⭐ (default)', free:false, provider:'deepseek'},
+  {id:'deepseek-v4-pro',   label:'DeepSeek V4 Pro — ပိုကောင်း၊ ပိုနှေး၊ ပိုဈေးကြီး', free:false, provider:'deepseek'}
 ];
+const DEFAULT_MODEL = 'deepseek-flash';   // fastest in tests (first words ~4 s vs 1–2 min on free Gemini)
 const isDeepSeek = id => /^deepseek/.test(id);
-const MODEL_KEY = 'gemini_model_v2';
+const MODEL_KEY = 'gemini_model_v3';   // new key: everyone starts on the new default
 if (store.get('fast_mode') === '0') $('fast').checked = false;
 $('fast').addEventListener('change', e => store.set('fast_mode', e.target.checked ? '1' : '0'));           // new key: everyone starts on the best model
 function renderModels(extra = []){
-  const cur = $('model').value || store.get(MODEL_KEY) || MODELS[0].id;
+  const cur = $('model').value || store.get(MODEL_KEY) || DEFAULT_MODEL;
   const opt = m => `<option value="${esc(m.id)}" ${m.id===cur?'selected':''}>${esc(m.label || m.id)}</option>`;
   const known = new Set(MODELS.map(m => m.id));
   $('model').innerHTML =
-    `<optgroup label="✅ Free key နဲ့ ရတယ်">${MODELS.filter(m => m.free).map(opt).join('')}</optgroup>` +
-    `<optgroup label="💳 Google AI Studio မှာ billing ဖွင့်မှ ရတယ်">${MODELS.filter(m => !m.free && !m.provider).map(opt).join('')}</optgroup>` +
-    `<optgroup label="🐋 DeepSeek (platform.deepseek.com မှာ ငွေဖြည့်ထားရမယ်)">${MODELS.filter(m => m.provider === 'deepseek').map(opt).join('')}</optgroup>` +
+    `<optgroup label="🐋 DeepSeek (ငွေဖြည့်ထားတဲ့ key — မြန်တယ်)">${MODELS.filter(m => m.provider === 'deepseek').map(opt).join('')}</optgroup>` +
+    `<optgroup label="✅ Gemini — free key နဲ့ ရတယ် (နှေးတတ်၊ လူများတတ်)">${MODELS.filter(m => m.free).map(opt).join('')}</optgroup>` +
+    `<optgroup label="💳 Gemini — billing ဖွင့်မှ ရတယ်">${MODELS.filter(m => !m.free && !m.provider).map(opt).join('')}</optgroup>` +
     (extra.filter(n => !known.has(n)).length ? `<optgroup label="အခြား">${extra.filter(n => !known.has(n)).map(n => opt({id:n})).join('')}</optgroup>` : '');
-  if (!$('model').value) $('model').value = MODELS[0].id;
+  if (!$('model').value) $('model').value = DEFAULT_MODEL;
   modelHint();
 }
 function modelHint(){
@@ -573,7 +574,7 @@ $('model').addEventListener('change', e => { store.set(MODEL_KEY, e.target.value
 // order to try: the chosen model, then the free models below it (best first)
 function modelChain(first){
   const free = MODELS.filter(m => m.free).map(m => m.id);
-  return [...new Set([first, ...free, 'deepseek-chat'])];
+  return [...new Set([first, ...free, 'deepseek-flash'])];
 }
 
 $('loadModels').onclick = async () => {
@@ -746,12 +747,13 @@ $('go').onclick = async () => {
         r = ds
           ? await fetch(deepseekUrl(), {
               method:'POST', signal: controller.signal, headers: deepseekHeaders(),
-              body: JSON.stringify({model: m, stream: true, temperature: 0.8, max_tokens: 8192, messages:[{role:'user', content: prompt}]})
+              body: JSON.stringify(Object.assign({model: m, stream: true, temperature: 0.8, max_tokens: 32768,
+                messages:[{role:'user', content: prompt}]}, fast ? {reasoning_effort: 'low'} : {}))
             })
           : await fetch(geminiUrl(`/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent`, {alt: 'sse'}), {
               method:'POST', signal: controller.signal, headers:{'Content-Type':'application/json'}, body: makeBody(fast)
             });
-        if (!ds && r.status === 400 && fast){ fast = false; continue; }   // this model doesn't take the thinking setting
+        if (r.status === 400 && fast){ fast = false; continue; }   // this model doesn't take the thinking setting
         break;
       }
       if (!r.ok){
