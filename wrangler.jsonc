@@ -1,0 +1,8 @@
+// Cloudflare Workers config: run worker.js (the API proxy), not the static site.
+// API keys are Secrets set in the Cloudflare dashboard (GEMINI_KEY, WYZIE_KEY, SUBDL_KEY, OS_KEY).
+{
+  "name": "movie-recap-mm",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "keep_vars": true
+}
