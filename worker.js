@@ -55,12 +55,18 @@ export default {
       return new Response('Not found', { status: 404, headers: cors });
     }
 
-    const upstream = await fetch(target, {
-      method: req.method,
-      headers,
-      body: req.method === 'POST' ? req.body : undefined,
-      redirect: 'follow',
-    });
+    let upstream;
+    try {
+      upstream = await fetch(target, {
+        method: req.method,
+        headers,
+        body: req.method === 'POST' ? await req.arrayBuffer() : undefined,
+        redirect: 'follow',
+      });
+    } catch (e) {
+      return new Response(JSON.stringify({ message: 'upstream error: ' + e.message }),
+        { status: 502, headers: { ...cors, 'Content-Type': 'application/json' } });
+    }
     const out = new Headers(upstream.headers);
     Object.entries(cors).forEach(([k, v]) => out.set(k, v));
     out.delete('set-cookie');
