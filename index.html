@@ -617,6 +617,7 @@ ${TONES[$('tone').value]}
 10. "ဘယ်လိုလူတွေ ကြိုက်မလဲ" စာကြောင်းမှာ "ကြည့်လိုက်ပါ" လို တိုက်တွန်းစကား မထည့်ရ (နောက်မှာ ကြော်ငြာစာ ပါပြီးသား)။
 11. **"ဒါပေမဲ့"၊ "ဒါပေမယ့်"၊ "သို့သော်" လုံးဝ မသုံးရ** — ဆန့်ကျင်ဘက်ကို ပြချင်ရင် စာကြောင်းကို ပြောင်းရေးပါ (ဥပမာ "…ကောင်းလာတယ်။ ဒါပေမဲ့ …" အစား "…ကောင်းလာပေမဲ့ …" ဒါမှမဟုတ် "အဲဒီအချိန်မှာပဲ …")။
 12. **ပြောရ ချောမွေ့ရမယ်** — ပါးစပ်နဲ့ ပြောတဲ့အခါ သဘာဝကျရမယ်။ ဘာသာပြန်သံပေါက်တဲ့ စကား ("ဆဲလ်တွေ လွန်ကဲသွားရာကနေ" လို)၊ စာအုပ်စကား ("အသက်ဝင်လှတဲ့ အထူးပြုလုပ်ချက်" လို)၊ မပီသတဲ့/နားမလည်နိုင်တဲ့ စကားလုံး၊ စကားလုံး ၂၅ လုံးထက် ရှည်တဲ့ ရှုပ်ထွေးတဲ့ စာကြောင်း မသုံးရ။ စာကြောင်းတိုတို၊ လူတိုင်းနားလည်တဲ့ စကားလုံးနဲ့ပဲ ရေးပါ။
+13. **ရုပ်ရှင်ကို ခုနှစ်၊ အမျိုးအစားနဲ့ မိတ်ဆက်တဲ့ စကား မရေးရ** — "၂၀၂၆ ထွက် သည်းထိတ်ရင်ဖို သိပ္ပံဇာတ်ကား"၊ "၂၀၂၆ ခုနှစ်ထွက် Clayface ရုပ်ရှင်" လို မပြောဘဲ "ဒီဇာတ်ကား" / "ဒီဇာတ်ကားမှာ" လို့ပဲ ခေါ်ပါ။ ရုပ်ရှင်နာမည်ကို တစ်ကြိမ်လောက်ပဲ ထည့်ပါ။
 
 ${bannedRule()}
 ## ရေးပြီးရင် ကိုယ့်ဘာသာ စစ်ပါ
@@ -629,6 +630,7 @@ ${forChat ? `
 - Movie review script ကိုပဲ ထုတ်ပေးပါ (မိတ်ဆက်စကား၊ ရှင်းပြချက်၊ markdown မပါ)။ ${rl.spec}။
 - ဇာတ်လမ်းအစဉ်လိုက် မပြောရ၊ spoiler မပါရ။ မသေချာတဲ့ ဒါရိုက်တာ/သရုပ်ဆောင်/ကားနာမည် မဖန်တီးရ။ အတွေးအခေါ်/စိတ္တဇ ဥပမာ မပါရ — မြင်ရမယ့် အရာတွေကိုပဲ ရိုးရိုးရှင်းရှင်း ပြောပါ။
 - "ဒါပေမဲ့/ဒါပေမယ့်" လုံးဝ မသုံးရ။ လူနာမည်တွေကို English လို ရေးပါ။ ပြောရ ချောမွေ့တဲ့ စာကြောင်းတိုတွေပဲ — ဘာသာပြန်သံ၊ စာအုပ်စကား မပါရ။
+- "၂၀၂၆ ထွက် … ကား" လို မိတ်ဆက်စကား မရေးဘဲ "ဒီဇာတ်ကား" လို့ပဲ ခေါ်ပါ။
 ${bannedList().length ? `- ဒီစကားတွေ လုံးဝ မပါရ: ${bannedList().map(x => `"${x}"`).join('၊ ')}` : ''}
 - "ညွှန်းပေးချင်တယ်" လို ကြေညာစကား၊ ထပ်နေတဲ့ စကားစု၊ ဘယ်ကားမဆို သုံးလို့ရတဲ့ အထွေထွေ စာကြောင်း၊ ချီးမွမ်းစကား အများကြီး မပါရ။ Premise က ၃–၄ ကြောင်းပဲ။
 ${outro ? `- နောက်ဆုံးစာပိုဒ်: "${outro}"` : ''}
@@ -684,6 +686,7 @@ ${hook ? '8. အစမှာ "ခေါင်းစဉ်:" ဆိုပြီ�
 13. **စကားဆက် မထပ်ပါနဲ့** — **"ဒါပေမဲ့"၊ "ဒါပေမယ့်"၊ "သို့သော်" လုံးဝ မသုံးရ** — ဆန့်ကျင်ဘက်ကို ပြချင်ရင် စာကြောင်းကို ပြောင်းရေးပါ (ဥပမာ "…ကောင်းလာတယ်။ ဒါပေမဲ့ …" အစား "…ကောင်းလာပေမဲ့ …" ဒါမှမဟုတ် "အဲဒီအချိန်မှာပဲ …")။ စာပိုဒ် ၂ ပိုဒ် ဆက်တိုက် ဇာတ်ကောင်နာမည်နဲ့ မစရ။ "သင်"၊ "သင့်" (စာစကား) မသုံးရ။ Subtitle မှာ မပါတာ (ဥပမာ တိရစ္ဆာန်၊ မဟုတ်တဲ့ စွမ်းအား) မထည့်ရ။ ဖြစ်ရပ်တစ်ခုကို စာပိုဒ် ၂ ပိုဒ်မှာ ထပ်မပြောရ။ "ကြည့်လိုက်ကြပါဦး"၊ "ဒီဇာတ်ကားက … ပြောပြတာပါ" လို ဇာတ်လမ်းကို အကျဉ်းပြန်ချုပ်တဲ့ စာကြောင်း မထည့်ရ။
 14. **လူနာမည်မဟုတ်တဲ့ အင်္ဂလိပ်စကားလုံး မသုံးပါနဲ့** — Oscar → အော်စကာ၊ nanocells → နာနိုဆဲလ်၊ mafia → မာဖီးယား စသဖြင့် မြန်မာလို ရေးပါ (လူနာမည်ကတော့ English လိုပဲ)။
 15. **ပြောရ ချောမွေ့ရမယ်** — ပါးစပ်နဲ့ ပြောတဲ့အခါ သဘာဝကျရမယ်။ ဘာသာပြန်သံပေါက်တဲ့ စကား ("ဆဲလ်တွေ လွန်ကဲသွားရာကနေ" လို)၊ စာအုပ်စကား ("အသက်ဝင်လှတဲ့ အထူးပြုလုပ်ချက်" လို)၊ မပီသတဲ့/နားမလည်နိုင်တဲ့ စကားလုံး၊ စကားလုံး ၂၅ လုံးထက် ရှည်တဲ့ ရှုပ်ထွေးတဲ့ စာကြောင်း မသုံးရ။ စာကြောင်းတိုတို၊ လူတိုင်းနားလည်တဲ့ စကားလုံးနဲ့ပဲ ရေးပါ။
+16. **ရုပ်ရှင်ကို ခုနှစ်၊ အမျိုးအစားနဲ့ မိတ်ဆက်တဲ့ စကား မရေးရ** — "၂၀၂၆ ထွက် သည်းထိတ်ရင်ဖို သိပ္ပံဇာတ်ကား"၊ "၂၀၂၆ ခုနှစ်ထွက် Clayface ရုပ်ရှင်" လို မပြောဘဲ "ဒီဇာတ်ကား" / "ဒီဇာတ်ကားမှာ" လို့ပဲ ခေါ်ပါ။ ရုပ်ရှင်နာမည်ကို တစ်ကြိမ်လောက်ပဲ ထည့်ပါ။
 
 ## ပြောပုံ နမူနာ (တခြားကားပါ — ဇာတ်လမ်းကို မကူးပါနဲ့၊ လေသံနဲ့ အရှိန်ကိုပဲ ကြည့်ပါ)
 ${ts ? '[00:05:10]\n' : ''}လက်ထပ်ပွဲ မတိုင်ခင် တစ်ညမှာ ဂျက်ရဲ့ ဖုန်းထဲကို စာတစ်စောင် ဝင်လာတယ်။ "မင်းမိန်းမလောင်းက မင်းထင်ထားသလို လူမဟုတ်ဘူး" တဲ့။ သူ ရယ်ပြီး ဖျက်ပစ်လိုက်တယ်။ နောက်တစ်နေ့မနက်မှာတော့ မိန်းမလောင်း ပျောက်သွားပြီ။
@@ -704,6 +707,7 @@ ${forChat ? `
 - ${endFull ? 'ဇာတ်သိမ်းအထိ ပြောပါ။' : 'ဇာတ်သိမ်း (climax နဲ့ အဆုံး) ကို လုံးဝမပြောပါနဲ့။ "ဆက်ဖြစ်မှာကတော့" နဲ့ မေးခွန်းနဲ့ ပိတ်ပါ။'}
 - ${outro ? `နောက်ဆုံးစာပိုဒ်က ဒီစာ အတိအကျ ဖြစ်ရမယ်: "${outro}" — Follow/Like/Share တောင်းတဲ့စာ မထည့်ပါနဲ့။` : 'Follow/Like/Share တောင်းတဲ့စာ မထည့်ပါနဲ့။'}
 - Subtitle ထဲက အင်္ဂလိပ်စာကို ကူးမထည့်ပါနဲ့။ ကိုယ့်စကားနဲ့ ဇာတ်လမ်းပြန်ပြောပါ။
+- "၂၀၂၆ ထွက် … ကား" လို မိတ်ဆက်စကား မရေးဘဲ "ဒီဇာတ်ကား" လို့ပဲ ခေါ်ပါ။
 ${bannedList().length ? `- ဒီစကားတွေ လုံးဝ မပါရ: ${bannedList().map(x => `"${x}"`).join('၊ ')}` : ''}
 ` : ''}`;
 }
@@ -816,7 +820,12 @@ if (store.get('script_kind')) document.querySelector(`input[name=kind][value=${s
 document.querySelectorAll('input[name=kind]').forEach(r => r.addEventListener('change', () => { store.set('script_kind', scriptKind()); applyKind(); }));
 applyKind();
 
-const DEFAULT_BANNED = ['ဒါပေမဲ့', 'ဒါပေမယ့်', 'ကိုယ်တိုင်ကြည့်မှ သိရမယ်', 'ရုပ်ပြောင်းမြင်ကွင်း', 'ညွှန်းပေးချင်တယ်', 'ကြက်သီးထစရာ', 'ကျောချမ်းစရာ'].join('\n');
+const DEFAULT_BANNED = ['ဒါပေမဲ့', 'ဒါပေမယ့်', 'ကိုယ်တိုင်ကြည့်မှ သိရမယ်', 'ရုပ်ပြောင်းမြင်ကွင်း', 'ညွှန်းပေးချင်တယ်', 'ကြက်သီးထစရာ', 'ကျောချမ်းစရာ', 'ခုနှစ်ထွက်', '၂၀၂၆ ထွက်'].join('\n');
+if (store.get('banned_v1') && store.get('banned_added') !== '2'){
+  const have = store.get('banned_v1').split('\n');
+  store.set('banned_v1', [...have, ...['ခုနှစ်ထွက်', '၂၀၂၆ ထွက်'].filter(x => !have.includes(x))].join('\n'));
+  store.set('banned_added', '2');
+}
 $('banned').value = store.get('banned_v1') ?? DEFAULT_BANNED;
 $('banned').addEventListener('change', e => store.set('banned_v1', e.target.value.trim()));
 const bannedList = () => $('banned').value.split('\n').map(x => x.trim()).filter(Boolean);
@@ -1232,7 +1241,8 @@ function buildPolishPrompt(script){
 5. အတွေးအခေါ်ဆန်တဲ့ စိတ္တဇ ဥပမာ၊ ရုပ်ရှင်ချီးမွမ်းတဲ့ ဘေးစကား၊ ထပ်နေတဲ့ စကားစု/စာကြောင်း၊ မလိုတဲ့ ဖြည့်စကား ("ကဲ"၊ "ဆိုတော့")၊ "ညွှန်းပေးချင်တယ်" လို ကြေညာစကား၊ ဘယ်ကားမဆို သုံးလို့ရတဲ့ အထွေထွေ စာကြောင်း ("ဇာတ်လမ်းအရှိန် မနှေးဘူး" လို) တွေ ဖယ်ပါ။ ${review ? 'ကြော်ငြာစာ မတိုင်ခင် "ကြည့်လိုက်ပါ" လို ထပ်တိုက်တွန်းတာ ဖယ်ပါ။' : ''}
 6. လူနာမည်တွေ (သရုပ်ဆောင်၊ ဇာတ်ကောင်၊ ဒါရိုက်တာ) နဲ့ ရုပ်ရှင်နာမည်ကို **English စာလုံးနဲ့** ပြန်ရေးပါ (ဥပမာ မက်ဟေဂန် → Matt Hagen)။ တခြား အင်္ဂလိပ်စကားလုံးကိုတော့ မြန်မာလို ရေးပါ။ စာလုံးပေါင်း မှားတာ ပြင်ပါ။
 7. ${outro ? `နောက်ဆုံးစာပိုဒ်ကို ဒီစာ **အတိအကျ** ထားပါ: "${outro}"` : 'နောက်ဆုံးစာပိုဒ်ကို ဒီအတိုင်း ထားပါ။'}
-8. "ခေါင်းစဉ်:" စာကြောင်း ပါရင် ပိုဆွဲဆောင်အောင် ပြင်ပြီး ထားပါ။ ${/\[\d{2}:\d{2}:\d{2}\]/.test(script) ? 'အချိန်မှတ် [00:00:00] တွေကို မဖျက်ပါနဲ့။' : ''}
+8. "၂၀၂၆ ထွက် သည်းထိတ်ရင်ဖို …ကား" လို ခုနှစ်/အမျိုးအစားနဲ့ မိတ်ဆက်တဲ့ စကားကို "ဒီဇာတ်ကား" လို့ ပြောင်းပါ။
+9. "ခေါင်းစဉ်:" စာကြောင်း ပါရင် ပိုဆွဲဆောင်အောင် ပြင်ပြီး ထားပါ။ ${/\[\d{2}:\d{2}:\d{2}\]/.test(script) ? 'အချိန်မှတ် [00:00:00] တွေကို မဖျက်ပါနဲ့။' : ''}
 
 ${bannedRule()}
 ## ထုတ်ပေးရမှာ
@@ -1604,6 +1614,25 @@ $('ttsVoice').onchange = () => store.set(TTS_VOICE_KEY, $('ttsVoice').value);
 if (store.get('tts_model')) $('ttsModel').value = store.get('tts_model');
 $('ttsModel').onchange = () => store.set('tts_model', $('ttsModel').value);
 let ttsBlob = null, ttsUrl = '';
+function ttsRequest(body){
+  return fetch(`${proxy()}/eleven/v1/text-to-speech/${encodeURIComponent($('ttsVoice').value)}/stream?output_format=mp3_44100_128`, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
+  });
+}
+// paragraphs; long ones cut at sentence ends (။ ? !) into pieces of ~350 characters
+function splitForTts(text, max = 350){
+  const out = [];
+  for (const para of text.split(/\n+/).map(x => x.trim()).filter(Boolean)){
+    if (para.length <= max){ out.push(para); continue; }
+    let cur = '';
+    for (const sen of para.match(/[^။?!]+[။?!]*/g) || [para]){
+      if (cur && (cur + sen).length > max){ out.push(cur.trim()); cur = ''; }
+      cur += sen;
+    }
+    if (cur.trim()) out.push(cur.trim());
+  }
+  return out;
+}
 $('ttsMake').onclick = async () => {
   const text = ttsText();
   if (!text) return $('ttsStatus').textContent = 'Script tab မှာ script အရင်ထုတ်ပါ (ဒါမှမဟုတ် paste လုပ်ပါ)';
@@ -1613,24 +1642,49 @@ $('ttsMake').onclick = async () => {
   const expectBytes = Math.max(40000, text.replace(/\s/g, '').length / 600 * 60 * 16000);
   const box = $('ttsprog'); box.hidden = false; box.classList.remove('done');
   const t0 = performance.now(), chunks = []; let got = 0;
+  // Long text in one request makes the model repeat lines near the end, so speak it piece by piece
+  // (a paragraph or a few sentences at a time) and join the mp3s; the neighbours are sent as context.
+  const parts = splitForTts(text);
+  let partNo = 0;
   const draw = () => {
     const pct = Math.min(97, got / expectBytes * 100), sec = (performance.now() - t0) / 1000;
     const rate = got / Math.max(sec, 0.5);
     $('ttsprogBar').style.width = pct.toFixed(1) + '%'; $('ttsprogPct').textContent = Math.floor(pct) + '%';
-    $('ttsprogEta').textContent = got ? `အသံထုတ်နေတယ် · ~${fmtDur(Math.max(expectBytes - got, 0) / Math.max(rate, 1))} ကျန်` : 'ElevenLabs က စနေတယ်…';
+    $('ttsprogEta').textContent = (got ? `အသံထုတ်နေတယ် (${partNo}/${parts.length})` : 'ElevenLabs က စနေတယ်…') + (got ? ` · ~${fmtDur(Math.max(expectBytes - got, 0) / Math.max(rate, 1))} ကျန်` : '');
   };
   const timer = setInterval(draw, 400);
   try{
-    const r = await fetch(`${proxy()}/eleven/v1/text-to-speech/${encodeURIComponent($('ttsVoice').value)}/stream?output_format=mp3_44100_128`, {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({text, model_id: $('ttsModel').value, language_code: 'my'})
-    });
-    if (!r.ok){
-      let msg = `HTTP ${r.status}`; try{ const j = await r.json(); msg = j.detail?.message || j.detail || j.message || msg; }catch(e){}
-      throw new Error(r.status === 401 ? 'ElevenLabs key မှား/ခွင့်မရှိ — Cloudflare မှာ ELEVENLABS_KEY စစ်ပါ' : String(msg));
+    let useContext = true, redone = 0;
+    for (let i = 0; i < parts.length; i++){
+      partNo = i + 1;
+      // Burmese speech runs ~11 characters a second; a piece that comes back much longer has repeated itself → redo it
+      const expectSec = parts[i].replace(/\s/g, '').length / 11;
+      let best = null;
+      for (let attempt = 0; attempt < 3; attempt++){
+        const body = {text: parts[i], model_id: $('ttsModel').value, language_code: 'my', seed: 7 + attempt * 11};
+        if (useContext && attempt === 0){
+          if (i > 0) body.previous_text = parts.slice(Math.max(0, i - 2), i).join('\n');
+          if (i < parts.length - 1) body.next_text = parts[i + 1];
+        }
+        let r = await ttsRequest(body);
+        if (r.status === 400 && (body.previous_text || body.next_text)){   // model doesn't take context → plain requests
+          useContext = false; delete body.previous_text; delete body.next_text; r = await ttsRequest(body);
+        }
+        if (!r.ok){
+          let msg = `HTTP ${r.status}`; try{ const j = await r.json(); msg = j.detail?.message || j.detail || j.message || msg; }catch(e){}
+          throw new Error(r.status === 401 ? 'ElevenLabs key မှား/ခွင့်မရှိ — Cloudflare မှာ ELEVENLABS_KEY စစ်ပါ' : String(msg));
+        }
+        const mine = []; let bytes = 0;
+        const reader = r.body.getReader();
+        while (true){ const {value, done} = await reader.read(); if (done) break; mine.push(value); bytes += value.length; got += value.length; }
+        const sec = bytes / 16000;                     // 128 kbps
+        if (!best || sec < best.sec){ if (best) got -= best.bytes; best = {mine, bytes, sec}; } else got -= bytes;
+        if (sec <= expectSec * 1.5 + 2) break;         // sounds right
+        redone++;
+      }
+      chunks.push(...best.mine);
     }
-    const reader = r.body.getReader();
-    while (true){ const {value, done} = await reader.read(); if (done) break; chunks.push(value); got += value.length; }
+    if (redone) console.info(`TTS: ${redone} piece(s) re-spoken because they ran long`);
     if (got < 2000) throw new Error('အသံဖိုင် မထွက်ဘူး');
     ttsBlob = new Blob(chunks, {type: 'audio/mpeg'});
     if (ttsUrl) URL.revokeObjectURL(ttsUrl);
