@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Movie Recap MM — SRT ကနေ မြန်မာဇာတ်လမ်းအကျဉ်း</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#120a0b">
+<meta name="theme-color" content="#FFF8F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1A1111" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,96 +14,171 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Noto+Sans+Myanmar:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+  /* ===== Material Design 3 (Material You) — red seed, follows the phone's light/dark setting ===== */
   :root{
-    --bg:#120a0b; --card:#1d1214; --line:#3a2427; --text:#f3e9ea; --muted:#b59ea1;
-    --accent:#e0313b; --accent2:#ff6b5a; --ok:#3ecf8e;
+    --md-primary:#B3261E; --md-on-primary:#fff; --md-primary-container:#FFDAD6; --md-on-primary-container:#410002;
+    --md-secondary-container:#F7DDDA; --md-on-secondary-container:#2C1513;
+    --md-tertiary-container:#C8F1CB; --md-on-tertiary-container:#05210C;
+    --md-surface:#FFF8F7; --md-surface-low:#FEF1EF; --md-surface-c:#F9EBE9; --md-surface-high:#F3E5E3; --md-surface-highest:#EDDFDD;
+    --md-on-surface:#231918; --md-on-surface-variant:#534341; --md-outline:#857371; --md-outline-variant:#D8C2BF;
+    --md-error:#BA1A1A; --md-ok:#1E7B34; --md-scrim:rgba(0,0,0,.32);
+    --md-elev1:0 1px 2px rgba(0,0,0,.3),0 1px 3px 1px rgba(0,0,0,.15);
+    --md-elev3:0 1px 3px rgba(0,0,0,.3),0 4px 8px 3px rgba(0,0,0,.15);
   }
-  *{box-sizing:border-box}
+  @media (prefers-color-scheme: dark){
+    :root{
+      --md-primary:#FFB4AB; --md-on-primary:#690005; --md-primary-container:#93000A; --md-on-primary-container:#FFDAD6;
+      --md-secondary-container:#5D3F3C; --md-on-secondary-container:#FFDAD6;
+      --md-tertiary-container:#1F5129; --md-on-tertiary-container:#B4F1BC;
+      --md-surface:#1A1111; --md-surface-low:#231918; --md-surface-c:#271D1C; --md-surface-high:#322827; --md-surface-highest:#3D3231;
+      --md-on-surface:#F1DEDC; --md-on-surface-variant:#D8C2BF; --md-outline:#A08C8A; --md-outline-variant:#534341;
+      --md-error:#FFB4AB; --md-ok:#8CDB98;
+    }
+  }
+  /* old names still used in a few places */
+  :root{ --bg:var(--md-surface); --card:var(--md-surface-low); --line:var(--md-outline-variant); --text:var(--md-on-surface);
+         --muted:var(--md-on-surface-variant); --accent:var(--md-primary); --accent2:var(--md-primary); --ok:var(--md-ok); }
+
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   [hidden]{display:none !important}
-  body{margin:0;background:var(--bg);color:var(--text);
-    font-family:"Noto Sans Myanmar","Padauk","Myanmar Text",system-ui,sans-serif;line-height:1.7}
-  header{padding:20px 16px 8px;text-align:center}
-  header h1{margin:0;font-size:1.35rem;letter-spacing:.3px}
-  header h1 span{color:var(--accent)}
-  header p{margin:4px 0 0;color:var(--muted);font-size:.9rem}
-  .install-btn{margin-top:10px;padding:8px 14px;font-size:.88rem;border-radius:999px}
-  .ios-tip{margin:10px auto 0;max-width:420px;font-size:.82rem;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:8px 10px}
-  main{max-width:760px;margin:0 auto;padding:8px 14px 60px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
-  .card h2{margin:0 0 10px;font-size:1rem;color:var(--accent2)}
-  label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
-  input,select,textarea{width:100%;background:#0d0708;color:var(--text);border:1px solid var(--line);
-    border-radius:10px;padding:10px 12px;font:inherit;font-size:.95rem}
-  textarea{resize:vertical}
-  .row{display:flex;gap:10px;flex-wrap:wrap}
-  .row>*{flex:1 1 160px}
-  button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 16px;
-    font:inherit;font-weight:600;cursor:pointer}
-  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
-  button:disabled,button.ghost:disabled{background:#241a1c;color:#6f5c5f;border:1px solid var(--line);opacity:1;cursor:not-allowed}
-  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-  .drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;cursor:pointer;color:var(--muted)}
-  .drop.hover{border-color:var(--accent);color:var(--text)}
-  .stat{font-size:.82rem;color:var(--muted);margin-top:8px}
-  .stat b{color:var(--ok)}
-  .chips{display:flex;gap:8px;flex-wrap:wrap}
-  .chip{position:relative}
-  .chip input{position:absolute;opacity:0}
-  .chip span{display:inline-block;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:.88rem;cursor:pointer}
-  .chip input:checked+span{background:var(--accent);border-color:var(--accent)}
-  .check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:.9rem}
-  .check input{width:auto}
-  #output{white-space:pre-wrap;min-height:120px;font-size:1.02rem;line-height:1.95}
-  #status{font-size:.85rem;color:var(--muted);margin-top:8px;min-height:1.2em}
-  #status.err,#findStatus.err{color:#ff8080}
-  .prog{margin-top:12px}
-  .prog .bar{height:10px;background:#0d0708;border:1px solid var(--line);border-radius:999px;overflow:hidden}
-  .prog .bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s ease}
-  .prog.done .bar span{background:var(--ok)}
-  .prog .ptext{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin-top:4px}
-  .prog .ptext b{color:var(--text)}
-  #findStatus{font-size:.85rem;color:var(--muted);margin-top:8px}
-  small.hint{color:var(--muted);font-size:.78rem}
-  a{color:var(--accent2)}
-  details.card>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  html{background:var(--md-surface)}
+  body{margin:0;background:var(--md-surface);color:var(--md-on-surface);
+    font-family:"Roboto","Noto Sans Myanmar","Padauk","Myanmar Text",system-ui,sans-serif;line-height:1.65;font-size:15px}
+  a{color:var(--md-primary)}
+
+  /* top app bar */
+  .appbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 16px;
+    background:var(--md-surface);transition:background .2s,box-shadow .2s}
+  .appbar.scrolled{background:var(--md-surface-c);box-shadow:var(--md-elev1)}
+  .appbar .logo{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:1.3rem;
+    background:var(--md-primary-container);color:var(--md-on-primary-container);flex:none}
+  .appbar .titles{flex:1;min-width:0}
+  .appbar h1{margin:0;font-size:1.25rem;font-weight:500;line-height:1.3;letter-spacing:0}
+  .appbar h1 span{color:var(--md-primary)}
+  .appbar p{margin:0;font-size:.78rem;color:var(--md-on-surface-variant);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .install-btn{height:40px;padding:0 16px;font-size:.85rem}
+  .ios-tip{margin:4px 16px 0;font-size:.82rem;color:var(--md-on-secondary-container);background:var(--md-secondary-container);border-radius:12px;padding:10px 14px}
+
+  main{max-width:760px;margin:0 auto;padding:4px 12px 80px}
+
+  /* cards (M3 filled card) */
+  .card{background:var(--md-surface-low);border-radius:16px;padding:16px;margin:12px 0;border:0}
+  .card h2{margin:0 0 12px;font-size:1.05rem;font-weight:500;color:var(--md-on-surface);display:flex;align-items:center;gap:8px}
+  details.card>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px}
   details.card>summary::-webkit-details-marker{display:none}
   details.card>summary h2{margin:0}
-  details.card>summary .pill{font-size:.78rem;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
-  details.card>summary .pill.ok{color:var(--ok);border-color:var(--ok)}
-  details.card[open]>summary{margin-bottom:6px}
-  .searchbar{display:flex;gap:8px}
-  .searchbar input{flex:1}
-  .list{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:420px;overflow:auto}
-  .item{display:flex;gap:10px;align-items:center;text-align:left;background:#0d0708;border:1px solid var(--line);
-    border-radius:10px;padding:8px 10px;color:var(--text);font-weight:400;width:100%}
-  .item:hover{border-color:var(--accent)}
-  .item img{width:38px;height:56px;object-fit:cover;border-radius:6px;flex:none;background:#2a1a1c}
+  details.card>summary h2::after{content:"expand_more";font-family:inherit;content:"▾";color:var(--md-on-surface-variant);font-size:.9rem;transition:transform .2s}
+  details.card[open]>summary h2::after{transform:rotate(180deg)}
+  details.card>summary .pill{font-size:.75rem;font-weight:500;color:var(--md-on-surface-variant);border:1px solid var(--md-outline);border-radius:8px;padding:4px 10px;white-space:nowrap}
+  details.card>summary .pill.ok{color:var(--md-on-tertiary-container);background:var(--md-tertiary-container);border-color:transparent}
+  details.card[open]>summary{margin-bottom:8px}
+
+  /* text fields (M3 outlined) */
+  label{display:block;font-size:.8rem;font-weight:500;color:var(--md-on-surface-variant);margin:14px 0 6px;letter-spacing:.1px}
+  input,select,textarea{width:100%;background:transparent;color:var(--md-on-surface);border:1px solid var(--md-outline);
+    border-radius:4px;padding:12px 14px;font:inherit;font-size:.95rem;outline:none;transition:border-color .15s,box-shadow .15s}
+  input:hover,select:hover,textarea:hover{border-color:var(--md-on-surface)}
+  input:focus,select:focus,textarea:focus{border-color:var(--md-primary);box-shadow:inset 0 0 0 1px var(--md-primary)}
+  select{appearance:none;-webkit-appearance:none;padding-right:36px;
+    background-image:linear-gradient(45deg,transparent 50%,var(--md-on-surface-variant) 50%),linear-gradient(135deg,var(--md-on-surface-variant) 50%,transparent 50%);
+    background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+  select option,select optgroup{background:var(--md-surface-high);color:var(--md-on-surface)}
+  textarea{resize:vertical}
+  ::placeholder{color:var(--md-on-surface-variant);opacity:.7}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row>*{flex:1 1 150px}
+
+  /* buttons (M3: filled / tonal) with state layer + ripple */
+  button{position:relative;overflow:hidden;background:var(--md-primary);color:var(--md-on-primary);border:0;border-radius:20px;
+    min-height:40px;padding:8px 24px;font:inherit;font-size:.9rem;font-weight:500;letter-spacing:.1px;cursor:pointer;
+    transition:box-shadow .2s,background .2s}
+  button:not(.ghost):not(:disabled):hover{box-shadow:var(--md-elev1)}
+  button.ghost{background:var(--md-secondary-container);color:var(--md-on-secondary-container)}
+  button::before{content:"";position:absolute;inset:0;background:currentColor;opacity:0;transition:opacity .15s;pointer-events:none}
+  button:hover::before{opacity:.08} button:focus-visible::before{opacity:.12}
+  button:disabled,button.ghost:disabled{background:color-mix(in srgb,var(--md-on-surface) 12%,transparent);color:color-mix(in srgb,var(--md-on-surface) 38%,transparent);box-shadow:none;cursor:not-allowed}
+  button:disabled::before{display:none}
+  .ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.22;transform:scale(0);animation:ripple .5s ease-out forwards;pointer-events:none}
+  @keyframes ripple{to{transform:scale(1);opacity:0}}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  #go{min-height:48px;padding:10px 28px;border-radius:16px;font-size:.95rem;box-shadow:var(--md-elev1)}
+
+  /* chips (M3 filter chips) */
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{position:relative;margin:0;font-weight:400}
+  .chip input{position:absolute;opacity:0;width:1px;height:1px}
+  .chip span{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 14px;
+    border:1px solid var(--md-outline);border-radius:8px;font-size:.85rem;color:var(--md-on-surface-variant);cursor:pointer;transition:background .15s}
+  .chip input:checked+span{background:var(--md-secondary-container);border-color:transparent;color:var(--md-on-secondary-container);padding-left:10px}
+  .chip input:checked+span::before{content:"✓";font-weight:700}
+  .chip input:focus-visible+span{outline:2px solid var(--md-primary)}
+  .check{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:.9rem;font-weight:400;color:var(--md-on-surface)}
+  .check input{width:18px;height:18px;flex:none;accent-color:var(--md-primary);margin:0}
+
+  /* drop zones */
+  .drop{position:relative;overflow:hidden;border:1px dashed var(--md-outline);border-radius:16px;padding:22px 16px;text-align:center;cursor:pointer;
+    color:var(--md-on-surface-variant);background:var(--md-surface-c);transition:background .15s,border-color .15s}
+  .drop.hover{border-color:var(--md-primary);background:var(--md-secondary-container);color:var(--md-on-secondary-container)}
+
+  /* text bits */
+  .stat{font-size:.82rem;color:var(--md-on-surface-variant);margin-top:8px}
+  .stat b{color:var(--md-ok);font-weight:500}
+  small.hint{display:block;color:var(--md-on-surface-variant);font-size:.78rem;line-height:1.55;margin-top:4px}
+  #output{white-space:pre-wrap;min-height:120px;font-size:1rem;line-height:1.95;background:var(--md-surface-c);border-radius:12px;padding:14px;margin-top:8px}
+  #status,#findStatus{font-size:.85rem;color:var(--md-on-surface-variant);margin-top:10px;min-height:1.2em}
+  #status.err,#findStatus.err{color:var(--md-error)}
+  .srcstat{font-size:.78rem;color:var(--md-on-surface-variant);margin-top:6px}
+  .list:empty,#findStatus:empty,.srcstat:empty{display:none}
+  .divider{display:flex;align-items:center;gap:10px;color:var(--md-on-surface-variant);font-size:.78rem;font-weight:500;margin:18px 0 8px}
+  .divider::before,.divider::after{content:"";flex:1;border-top:1px solid var(--md-outline-variant)}
+
+  /* progress (M3 linear) */
+  .prog{margin-top:14px}
+  .prog .bar{height:4px;background:var(--md-surface-highest);border-radius:2px;overflow:hidden}
+  .prog .bar span{display:block;height:100%;width:0;background:var(--md-primary);border-radius:2px;transition:width .4s ease}
+  .prog.done .bar span{background:var(--md-ok)}
+  .prog .ptext{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;color:var(--md-on-surface-variant);margin-top:6px}
+  .prog .ptext b{color:var(--md-on-surface);font-weight:500}
+
+  /* search + lists (M3 list items) */
+  .searchbar{display:flex;gap:8px;align-items:stretch}
+  .searchbar input{flex:1;border-radius:28px;padding-left:20px;background:var(--md-surface-high);border-color:transparent}
+  .searchbar input:focus{border-color:var(--md-primary)}
+  .searchbar button{border-radius:28px}
+  .list{display:flex;flex-direction:column;gap:4px;margin-top:10px;max-height:420px;overflow:auto;border-radius:12px}
+  .item{display:flex;gap:12px;align-items:center;text-align:left;background:var(--md-surface-c);border-radius:12px;
+    padding:10px 12px;color:var(--md-on-surface);font-weight:400;width:100%;min-height:56px;box-shadow:none}
+  .item:hover{box-shadow:none}
+  .item img{width:40px;height:58px;object-fit:cover;border-radius:8px;flex:none;background:var(--md-surface-highest)}
   .item .t{flex:1;min-width:0;font-size:.9rem;line-height:1.45;word-break:break-word}
-  .item .t small{display:block;color:var(--muted);font-size:.76rem}
-  .badge{font-size:.7rem;padding:1px 8px;border-radius:999px;flex:none;font-weight:600}
-  .b-wyzie{background:#1f3b5c;color:#bcd9ff}.b-subdl{background:#24452f;color:#bff0cf}.b-os{background:#4a3416;color:#ffd99b}
-  .srcstat{font-size:.78rem;color:var(--muted);margin-top:6px}
+  .item .t small{display:block;color:var(--md-on-surface-variant);font-size:.76rem}
+  .badge{font-size:.7rem;padding:2px 8px;border-radius:6px;flex:none;font-weight:500}
+  .b-wyzie{background:#d3e4ff;color:#001c38}.b-subdl{background:#c8f1cb;color:#05210c}.b-os{background:#ffddb3;color:#291800}
+  @media (prefers-color-scheme: dark){ .b-wyzie{background:#004a77;color:#d3e4ff}.b-subdl{background:#1f5129;color:#b4f1bc}.b-os{background:#5f4100;color:#ffddb3} }
+
+  /* media */
   .qrrow{display:flex;gap:12px;align-items:center;margin-top:12px}
-  .qrrow img{width:64px;height:64px;background:#fff;border-radius:8px;padding:4px;flex:none}
-  .qrrow button{padding:7px 12px;font-size:.85rem;margin-top:4px}
-  #vOut{width:100%;max-height:70vh;border-radius:10px;margin-top:12px;background:#000}
-  #wmCanvas{width:100%;border-radius:10px;margin-top:12px;border:1px solid var(--line)}
+  .qrrow img{width:64px;height:64px;background:#fff;border-radius:12px;padding:4px;flex:none}
+  .qrrow button{min-height:36px;padding:6px 16px;font-size:.82rem;margin-top:4px}
+  #vOut{width:100%;max-height:70vh;border-radius:16px;margin-top:12px;background:#000}
+  #wmCanvas{width:100%;border-radius:16px;margin-top:12px}
   textarea.keys{font-family:ui-monospace,monospace;font-size:.82rem;-webkit-text-security:disc}
   textarea.keys:focus{-webkit-text-security:none}
   #keyList{line-height:1.6}
-  .divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin:14px 0 8px}
-  .divider::before,.divider::after{content:"";flex:1;border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
-<header>
-  <h1>🎬 Movie Recap <span>MM</span></h1>
-  <p>SRT ဖိုင်ပေး → Gemini က အစအဆုံးဖတ် → မြန်မာလို ဇာတ်လမ်းပြော script ထုတ်ပေး</p>
-  <button class="install-btn" id="installBtn" type="button" hidden>📲 App အဖြစ် ထည့်မယ် (Install)</button>
-  <div class="ios-tip" id="iosTip" hidden>📲 iPhone မှာ App အဖြစ်ထည့်ရန်: Safari ရဲ့ <b>Share ⬆️</b> ခလုတ် → <b>Add to Home Screen</b></div>
+<header class="appbar" id="appbar">
+  <div class="logo">🎬</div>
+  <div class="titles">
+    <h1>Movie Recap <span>MM</span></h1>
+    <p>Subtitle → မြန်မာ review / recap script</p>
+  </div>
+  <button class="install-btn ghost" id="installBtn" type="button" hidden>📲 Install</button>
 </header>
+<div class="ios-tip" id="iosTip" hidden>📲 iPhone မှာ App အဖြစ်ထည့်ရန်: Safari ရဲ့ <b>Share ⬆️</b> ခလုတ် → <b>Add to Home Screen</b></div>
 <main>
 
   <!-- 1. API keys (saved once, auto-filled after) -->
@@ -1789,6 +1865,17 @@ $('installBtn').onclick = async () => {
 };
 // iPhone/iPad Safari has no install prompt: show how to add it to the home screen
 if (!isStandalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) $('iosTip').hidden = false;
+
+/* ---------- Material touch ripple + app bar elevation on scroll ---------- */
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('button:not(:disabled), .chip span, .drop');
+  if (!el) return;
+  const r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2;
+  const s = document.createElement('span'); s.className = 'ripple';
+  s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d/2}px;top:${e.clientY - r.top - d/2}px`;
+  el.appendChild(s); s.addEventListener('animationend', () => s.remove());
+});
+addEventListener('scroll', () => $('appbar').classList.toggle('scrolled', scrollY > 4), {passive: true});
 
 // restore last output
 const last = store.get('last_output');
