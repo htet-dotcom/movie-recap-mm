@@ -140,7 +140,9 @@
   .stat{font-size:.82rem;color:var(--md-on-surface-variant);margin-top:8px}
   .stat b{color:var(--md-ok);font-weight:500}
   small.hint{display:block;color:var(--md-on-surface-variant);font-size:.78rem;line-height:1.55;margin-top:4px}
-  #output{white-space:pre-wrap;min-height:120px;font-size:1rem;line-height:1.95;background:var(--md-surface-c);border-radius:12px;padding:14px;margin-top:8px}
+  #output:focus{outline:2px solid var(--md-primary);outline-offset:0}
+  #output[contenteditable=false]{opacity:.95}
+  #output{white-space:pre-wrap;outline:none;caret-color:var(--md-primary);min-height:120px;font-size:1rem;line-height:1.95;background:var(--md-surface-c);border-radius:12px;padding:14px;margin-top:8px}
   #status,#findStatus{font-size:.85rem;color:var(--md-on-surface-variant);margin-top:10px;min-height:1.2em}
   #status.err,#findStatus.err{color:var(--md-error)}
   .srcstat{font-size:.78rem;color:var(--md-on-surface-variant);margin-top:6px}
@@ -352,7 +354,8 @@
       <textarea id="pasteText" rows="8" placeholder="ဒီအကွက်ကို ဖိထားပြီး Paste လုပ်ပါ"></textarea>
       <div class="btns"><button id="pasteOk" type="button">✓ ထည့်မယ်</button><button class="ghost" id="pasteCancel" type="button">မထည့်တော့ဘူး</button></div>
     </div>
-    <div id="output">ဒီမှာ ပေါ်လာပါမယ်…</div>
+    <div id="output" contenteditable="plaintext-only" spellcheck="false" aria-label="Script (ပြင်လို့ရတယ်)">ဒီမှာ ပေါ်လာပါမယ်…</div>
+    <small class="hint" id="editHint">✏️ Script ကို နှိပ်ပြီး တိုက်ရိုက် ပြင်လို့ရတယ် — ပြင်တာ အလိုလို သိမ်းတယ်</small>
     <div class="stat" id="outStat"></div>
     <div class="btns">
       <button class="ghost" id="copyOut">Copy</button>
@@ -1168,6 +1171,7 @@ const hasOutput = () => { const t = ($('output').textContent || '').trim(); retu
 function refreshButtons(){
   if (typeof markTabs === 'function') try{ markTabs(); }catch(e){}
   const busy = !!controller;
+  $('output').contentEditable = busy ? 'false' : 'plaintext-only';
   $('go').disabled = !subText || busy;
   $('copyPrompt').disabled = !subText || busy;
   $('copyFilePrompt').disabled = !(subText || $('title').value.trim()) || busy;
@@ -1268,6 +1272,23 @@ $('thumbAppPrompt').onclick = async () => {
   await copyText(buildThumbAppPrompt());
   $('thumbStatus').textContent = '💬 Copy ပြီးပြီ — Gemini app မှာ paste လုပ်ရင် ပုံကို တန်းဆွဲပေးမယ်။ ရလာတဲ့ပုံကို download လုပ်ပြီး အောက်က 🔳 QR watermark မှာ ထည့်ပါ';
 };
+
+/* ---------- ✏️ edit the script in place (saved as you type) ---------- */
+(() => {
+  const out = $('output');
+  let t = null;
+  out.addEventListener('focus', () => {
+    if (out.textContent.trim() === OUT_PLACEHOLDER){ out.textContent = ''; }
+  });
+  out.addEventListener('blur', () => {
+    if (!out.textContent.trim()){ out.textContent = OUT_PLACEHOLDER; try{ localStorage.removeItem('last_output'); }catch(e){} refreshButtons(); }
+  });
+  out.addEventListener('input', () => {
+    updateStats(out.textContent);
+    clearTimeout(t);
+    t = setTimeout(() => { if (hasOutput()) store.set('last_output', out.textContent); refreshButtons(); }, 400);
+  });
+})();
 
 $('clearOut').onclick = () => {
   if (!confirm('Script ရလဒ်ကို ဖျက်မလား?')) return;
