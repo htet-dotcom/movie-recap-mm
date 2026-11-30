@@ -3,7 +3,7 @@
 // and forwards the request. Also adds CORS headers so the browser is allowed to read the answer.
 //
 // Secrets (Workers → Settings → Variables and Secrets → add as "Secret"):
-//   GEMINI_KEY, WYZIE_KEY, SUBDL_KEY, OS_KEY, DEEPSEEK_KEY
+//   GEMINI_KEY, WYZIE_KEY, SUBDL_KEY, OS_KEY, DEEPSEEK_KEY, ELEVENLABS_KEY
 // Variable (optional): ALLOWED_ORIGIN  (default https://htet-dotcom.github.io)
 
 const UPSTREAM = {
@@ -13,6 +13,7 @@ const UPSTREAM = {
   subdl:  'https://api.subdl.com',
   os:     'https://api.opensubtitles.com',
   deepseek: 'https://api.deepseek.com',
+  eleven:   'https://api.elevenlabs.io',
 };
 // /file?url=... may only download from these hosts
 const FILE_HOSTS = [/^sub\.wyzie\.io$/, /^dl\.subdl\.com$/, /(^|\.)opensubtitles\.(com|org)$/];
@@ -51,6 +52,7 @@ export default {
       if (service === 'wyzie' && env.WYZIE_KEY) target.searchParams.set('key', env.WYZIE_KEY);
       if (service === 'subdl') target.searchParams.set('api_key', env.SUBDL_KEY || '');
       if (service === 'deepseek') headers.set('Authorization', 'Bearer ' + (env.DEEPSEEK_KEY || ''));
+      if (service === 'eleven') headers.set('xi-api-key', env.ELEVENLABS_KEY || '');
       if (service === 'os') {
         headers.set('Api-Key', env.OS_KEY || '');
         headers.set('User-Agent', 'MovieRecapMM v1.0');
