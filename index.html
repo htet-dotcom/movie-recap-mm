@@ -1318,7 +1318,7 @@ Copyright-safe rules:
 
 Make it gripping: pick the single most striking, curiosity-provoking moment or idea of the story (the hook) as the clear focal point; do not reveal the ending.
 Style: photorealistic cinematic digital art, sharp details, dramatic lighting, shallow depth of field, strong contrast that reads well on a phone.
-Composition: leave empty space at the top and bottom; keep the ${corner} corner completely empty (a small QR code will be placed there).
+Composition: leave clear empty space at the top for the title; keep the ${corner} corner completely empty (a small QR code will be placed there).
 ${tl ? tl.replace(/^- Text: /, 'Text: ') + '.\nNo other text, no logos, no watermarks.' : 'No text, no logos, no watermarks.'}
 
 ${fromSubtitle ? 'SUBTITLE' : 'SCRIPT'}:
@@ -1389,7 +1389,8 @@ const CORNER_EN = {br:'bottom-right', bl:'bottom-left', tr:'top-right', tl:'top-
 function thumbTextLine(){
   const title = $('title').value.trim(), year = $('year').value.trim();
   if (!title) return '';
-  return `- Text: the movie title "${title}"${year ? ` and the year "${year}"` : ''} in large, bold, clean, highly readable modern sans-serif letters (an original design, NOT the official logo or title font), placed in the empty space at the top or bottom; spell it exactly as written`;
+  const corner = CORNER_EN[$('wmCorner').value] || 'bottom-right';
+  return `- Text: the movie title "${title}"${year ? ` with the year "${year}" in smaller letters right under it` : ''}, in large, bold, clean, highly readable modern sans-serif letters (an original design, NOT the official logo or title font), placed at the VERY TOP of the image, centered horizontally, above the subject's head${/top/.test(corner) ? `, kept clear of the ${corner} corner` : ''}; spell it exactly as written`;
 }
 function thumbRequest(source, ratio, fromSubtitle){
   return `You write prompts for an image-generation AI. Read this ${fromSubtitle ? 'movie subtitle (dialogue with timestamps; work out the story from it)' : 'Burmese movie-recap script'} and write ONE English prompt for an ORIGINAL thumbnail image for it.
@@ -1410,7 +1411,7 @@ Concept: <one sentence: the hook of the story, without names>
 - Scene: <setting and key props>
 - Mood: <emotion, lighting and color palette>
 - Style: photorealistic cinematic digital art, sharp details, dramatic lighting, shallow depth of field
-- Composition: <camera angle and framing>; leave empty space at the top and bottom for text; keep the ${CORNER_EN[$('wmCorner').value] || 'bottom-right'} corner empty (a small QR code will be placed there)
+- Composition: <camera angle and framing>; the subject sits in the middle/lower part, leaving clear empty space at the top for the title; keep the ${CORNER_EN[$('wmCorner').value] || 'bottom-right'} corner empty (a small QR code will be placed there)
 ${thumbTextLine() ? thumbTextLine() + '\n' : ''}${THUMB_LAST}
 
 ${fromSubtitle ? 'SUBTITLE' : 'SCRIPT'}:
