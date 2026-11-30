@@ -49,9 +49,10 @@
   a{color:var(--md-primary)}
 
   /* top app bar */
-  .appbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 16px;
+  .topbar{position:sticky;top:0;z-index:10;background:var(--md-surface);transition:background .2s,box-shadow .2s}
+  .topbar.scrolled{background:var(--md-surface-c);box-shadow:var(--md-elev1)}
+  .appbar{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 16px;
     background:var(--md-surface);transition:background .2s,box-shadow .2s}
-  .appbar.scrolled{background:var(--md-surface-c);box-shadow:var(--md-elev1)}
   .appbar .logo{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:1.3rem;
     background:var(--md-primary-container);color:var(--md-on-primary-container);flex:none}
   .appbar .titles{flex:1;min-width:0}
@@ -62,6 +63,19 @@
   .ios-tip{margin:4px 16px 0;font-size:.82rem;color:var(--md-on-secondary-container);background:var(--md-secondary-container);border-radius:12px;padding:10px 14px}
 
   main{max-width:760px;margin:0 auto;padding:4px 12px 80px}
+  /* M3 primary tabs */
+  .tabs{display:flex;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--md-outline-variant);max-width:760px;margin:0 auto}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:1 0 auto;min-width:72px;min-height:56px;padding:6px 12px 8px;border-radius:0;background:transparent;color:var(--md-on-surface-variant);
+    display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.78rem;font-weight:500;box-shadow:none !important}
+  .tabs button i{font-style:normal;font-size:1.15rem;line-height:1.2;filter:grayscale(.6);opacity:.8}
+  .tabs button.active{color:var(--md-primary)}
+  .tabs button.active i{filter:none;opacity:1}
+  .tabs button.active::after{content:"";position:absolute;left:50%;bottom:0;width:40px;margin-left:-20px;height:3px;border-radius:3px 3px 0 0;background:var(--md-primary)}
+  .tabs button.done span::after{content:" ✓";color:var(--md-ok)}
+  .next{display:flex;justify-content:flex-end;margin-top:16px}
+  [data-panel]{animation:fadein .18s ease}
+  @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
   /* cards (M3 filled card) */
   .card{background:var(--md-surface-low);border-radius:16px;padding:16px;margin:12px 0;border:0}
@@ -170,6 +184,7 @@
 </style>
 </head>
 <body>
+<div class="topbar" id="topbar">
 <header class="appbar" id="appbar">
   <div class="logo">🎬</div>
   <div class="titles">
@@ -178,12 +193,20 @@
   </div>
   <button class="install-btn ghost" id="installBtn" type="button" hidden>📲 Install</button>
 </header>
+<nav class="tabs" id="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="subtitle"><i>🎞️</i><span>Subtitle</span></button>
+  <button type="button" role="tab" data-tab="script"><i>✍️</i><span>Script</span></button>
+  <button type="button" role="tab" data-tab="thumb"><i>🖼️</i><span>Thumbnail</span></button>
+  <button type="button" role="tab" data-tab="video"><i>🎬</i><span>Video</span></button>
+  <button type="button" role="tab" data-tab="settings"><i>⚙️</i><span>Settings</span></button>
+</nav>
+</div>
 <div class="ios-tip" id="iosTip" hidden>📲 iPhone မှာ App အဖြစ်ထည့်ရန်: Safari ရဲ့ <b>Share ⬆️</b> ခလုတ် → <b>Add to Home Screen</b></div>
 <main>
 
   <!-- 1. API keys (saved once, auto-filled after) -->
-  <details class="card" id="keysCard" open>
-    <summary><h2>① API Keys</h2><span class="pill" id="keysPill">မထည့်ရသေး</span></summary>
+  <details class="card" id="keysCard" data-panel="settings" open>
+    <summary><h2>🔑 API Keys</h2><span class="pill" id="keysPill">မထည့်ရသေး</span></summary>
     <small class="hint">တစ်ခါထည့်ရင် ဒီ browser ထဲမှာ သိမ်းထားပြီး နောက်တစ်ခါ ဖွင့်တိုင်း အလိုလို ဖြည့်ပေးတယ်။ Key တွေကို GitHub repo ထဲမှာ ဘယ်တော့မှ မရေးထားပါဘူး။</small>
 
     <label>Gemini API keys — <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (တစ်ကြောင်းကို key တစ်ခု)</label>
@@ -215,8 +238,8 @@
   </details>
 
   <!-- 2. SRT -->
-  <section class="card">
-    <h2>② ရုပ်ရှင် SRT ဖိုင်</h2>
+  <section class="card" data-panel="subtitle">
+    <h2>🎞️ ရုပ်ရှင် Subtitle (.srt)</h2>
     <label>ရုပ်ရှင်နာမည် (သို့) IMDb ID ရိုက်ပြီး subtitle ရှာမယ်</label>
     <form class="searchbar" id="searchForm">
       <input id="q" placeholder="ဥပမာ Inception / tt1375666" enterkeyhint="search" autocomplete="off">
@@ -251,11 +274,12 @@
     <label>ℹ️ ရုပ်ရှင်အချက်အလက် — Review မှာ သုံးမယ် (ဒါရိုက်တာ၊ သရုပ်ဆောင်၊ ထူးခြားချက်)</label>
     <textarea id="movieInfo" rows="3" placeholder="ဥပမာ -&#10;Director: ...&#10;Stars: ... (ဘယ်ကားနဲ့ နာမည်ကြီးခဲ့လဲ)"></textarea>
     <small class="hint" id="infoHint">သရုပ်ဆောင်နာမည်ကို IMDb ကနေ အလိုလို ဖြည့်ပေးမယ်။ ဒါရိုက်တာနဲ့ အခြားအချက်တွေ သိရင် ထပ်ရေးပါ — AI က ဒီမှာ ပါတာကို အမှန်အဖြစ် ယူမယ်။</small>
+      <div class="next"><button class="ghost" type="button" data-go="script">Script ရေးမယ် →</button></div>
   </section>
 
   <!-- 3. Options -->
-  <section class="card">
-    <h2>③ Script ပုံစံ</h2>
+  <section class="card" data-panel="script">
+    <h2>✍️ Script ပုံစံ</h2>
     <label>Gemini Model</label>
     <select id="model"></select>
     <small class="hint" id="modelHint"></small>
@@ -307,7 +331,7 @@
       <button class="ghost" id="stop" disabled>ရပ်မယ်</button>
     </div>
     <div class="divider">💬 နည်း ၂ — Gemini app နဲ့ (API မသုံး)</div>
-    <small class="hint">① 📎 Prompt copy → ② Gemini app မှာ .srt ဖိုင် attach + paste → ③ ရလာတဲ့ script ကို copy → ④ အောက်က ④ ရလဒ်မှာ <b>📋 Gemini ကရတာ Paste</b> နှိပ်</small>
+    <small class="hint">1. 📎 Prompt copy → 2. Gemini app မှာ .srt ဖိုင် attach + paste → 3. ရလာတဲ့ script ကို copy → 4. အောက်က ရလဒ်မှာ <b>📋 Gemini ကရတာ Paste</b> နှိပ်</small>
     <div class="btns">
       <button class="ghost" id="copyFilePrompt" type="button">📎 Prompt copy (.srt ဖိုင် တွဲပို့ဖို့)</button>
       <button class="ghost" id="copyPrompt">Prompt copy (subtitle စာသားပါ)</button>
@@ -320,8 +344,8 @@
   </section>
 
   <!-- 4. Output -->
-  <section class="card">
-    <h2>④ ရလဒ်</h2>
+  <section class="card" data-panel="script">
+    <h2>📝 ရလဒ် (Script)</h2>
     <div class="btns" style="margin-top:0"><button id="pasteOut" type="button">📋 Gemini ကရတာ Paste</button></div>
     <div id="pasteBox" hidden>
       <textarea id="pasteText" rows="8" placeholder="ဒီအကွက်ကို ဖိထားပြီး Paste လုပ်ပါ"></textarea>
@@ -335,12 +359,13 @@
       <button class="ghost" id="clearOut" type="button">🗑 Clear</button>
       <button class="ghost" id="polishPrompt" type="button">✨ Gemini prompt copy (ပိုကောင်းအောင်)</button>
     </div>
+    <div class="next"><button class="ghost" type="button" data-go="thumb">Thumbnail →</button></div>
   </section>
 
   <!-- 5. Thumbnail prompt -->
-  <section class="card">
-    <h2>⑤ Thumbnail prompt</h2>
-    <small class="hint">④ က script (မရှိရင် subtitle) ကိုဖတ်ပြီး poster/screenshot မကူးဘဲ ကိုယ်ပိုင် thumbnail ဆွဲဖို့ prompt ရေးပေးမယ်။ ရလာတဲ့ prompt ကို Gemini app (ဒါမှမဟုတ် image AI) ကို ပေးပါ — <b>poster ပုံကို မပေးပါနဲ့</b>။</small>
+  <section class="card" data-panel="thumb">
+    <h2>🖼️ Thumbnail</h2>
+    <small class="hint">Script tab က script (မရှိရင် subtitle) ကိုဖတ်ပြီး poster/screenshot မကူးဘဲ ကိုယ်ပိုင် thumbnail ဆွဲဖို့ prompt ရေးပေးမယ်။ ရလာတဲ့ prompt ကို Gemini app (ဒါမှမဟုတ် image AI) ကို ပေးပါ — <b>poster ပုံကို မပေးပါနဲ့</b>။</small>
     <div class="row">
       <div><label>ပုံအရွယ်</label>
         <select id="thumbRatio">
@@ -390,12 +415,13 @@
     </div>
     <canvas id="wmCanvas" hidden></canvas>
     <div class="btns"><button id="wmSave" type="button" disabled>💾 ပုံ save</button></div>
+    <div class="next"><button class="ghost" type="button" data-go="video">Video ထုတ်မယ် →</button></div>
   </section>
 
   <!-- 6. Video: photo + voice-over -->
-  <section class="card">
-    <h2>⑥ Video ထုတ်မယ် (ပုံ + အသံ)</h2>
-    <small class="hint">④ က script ကို အပြင်မှာ text-to-speech နဲ့ အသံဖိုင်လုပ်ပြီး ဒီမှာထည့်ပါ။ ပုံနဲ့ပေါင်းပြီး MP4 video ထုတ်ပေးမယ်။</small>
+  <section class="card" data-panel="video">
+    <h2>🎬 Video ထုတ်မယ် (ပုံ + အသံ)</h2>
+    <small class="hint">Script tab က script ကို အပြင်မှာ text-to-speech နဲ့ အသံဖိုင်လုပ်ပြီး ဒီမှာထည့်ပါ။ ပုံနဲ့ပေါင်းပြီး MP4 video ထုတ်ပေးမယ်။</small>
 
     <label>🎙️ အသံဖိုင် (mp3 / m4a / wav)</label>
     <div class="drop" id="vAudioDrop">🎙️ အသံဖိုင်ကို ဒီမှာ နှိပ်ပြီးရွေး
@@ -405,7 +431,7 @@
 
     <label>🖼️ ပုံ</label>
     <div class="chips">
-      <label class="chip"><input type="radio" name="vImgSrc" value="wm" checked><span>⑤ က QR ကပ်ထားတဲ့ပုံ</span></label>
+      <label class="chip"><input type="radio" name="vImgSrc" value="wm" checked><span>Thumbnail tab က QR ကပ်ထားတဲ့ပုံ</span></label>
       <label class="chip"><input type="radio" name="vImgSrc" value="file"><span>ပုံအသစ် ရွေးမယ်</span></label>
     </div>
     <div class="drop" id="vImgDrop" hidden>🖼️ ပုံကို ဒီမှာ နှိပ်ပြီးရွေး
@@ -722,7 +748,7 @@ function refreshKeysPill(){
   pill.className = 'pill' + (hasGemini ? ' ok' : '');
   return hasGemini;
 }
-if (refreshKeysPill()) $('keysCard').open = false;   // keys ready → keep the card folded
+refreshKeysPill();
 
 $('copySetup').onclick = async () => {
   const data = {}; CFG_KEYS.forEach(k => { if (cfg(k)) data[k] = cfg(k); });
@@ -907,7 +933,7 @@ function buildFilePrompt(){
 $('copyFilePrompt').onclick = async () => {
   await copyText(buildFilePrompt());
   setStatus('📎 Prompt copy ပြီးပြီ — Gemini app မှာ .srt ဖိုင်ကို attach (+ → Files) လုပ်ပြီး prompt ကို paste လုပ်ပါ' +
-    (subText && !$('file').files.length ? ' (ဖိုင်ကို ရှာပြီး ယူထားရင် ② က 💾 .srt save နဲ့ အရင်သိမ်းပါ)' : ''));
+    (subText && !$('file').files.length ? ' (ဖိုင်ကို ရှာပြီး ယူထားရင် Subtitle tab က 💾 .srt save နဲ့ အရင်သိမ်းပါ)' : ''));
 };
 $('title').addEventListener('input', () => refreshButtons());
 
@@ -1119,6 +1145,7 @@ const OUT_PLACEHOLDER = 'ဒီမှာ ပေါ်လာပါမယ်…';
 let thumbBusy = false;
 const hasOutput = () => { const t = ($('output').textContent || '').trim(); return !!t && t !== OUT_PLACEHOLDER; };
 function refreshButtons(){
+  if (typeof markTabs === 'function') try{ markTabs(); }catch(e){}
   const busy = !!controller;
   $('go').disabled = !subText || busy;
   $('copyPrompt').disabled = !subText || busy;
@@ -1177,7 +1204,7 @@ function cleanPasted(t){
 function setOutput(t){
   $('output').textContent = t; updateStats(t);
   store.set('last_output', t); resetThumb(); refreshButtons();
-  setStatus('✓ Script ထည့်ပြီးပြီ — ⑤ မှာ thumbnail prompt ယူလို့ရပြီ');
+  setStatus('✓ Script ထည့်ပြီးပြီ — Thumbnail tab မှာ ပုံ prompt ယူလို့ရပြီ');
 }
 $('pasteOut').onclick = async () => {
   let t = '';
@@ -1221,7 +1248,7 @@ $('thumbAppPrompt').onclick = async () => {
 };
 
 $('clearOut').onclick = () => {
-  if (!confirm('④ ရလဒ်ကို ဖျက်မလား?')) return;
+  if (!confirm('Script ရလဒ်ကို ဖျက်မလား?')) return;
   $('output').textContent = OUT_PLACEHOLDER; $('outStat').textContent = '';
   try{ localStorage.removeItem('last_output'); }catch(e){}
   $('prog').hidden = true; setStatus('');
@@ -1458,10 +1485,11 @@ function vImageReady(){
   return vImgEl;
 }
 function vRefresh(){
+  try{ markTabs(); }catch(e){}
   const img = vImageReady();
   $('vImgDrop').hidden = vChosenSrc() !== 'file';
   $('vImgStat').textContent = img ? `✓ ပုံ ${img.width || img.naturalWidth}×${img.height || img.naturalHeight}`
-    : (vChosenSrc() === 'wm' ? '⑤ မှာ Gemini ပုံကို QR ကပ်ပြီးမှ ရမယ် (ဒါမှမဟုတ် "ပုံအသစ် ရွေးမယ်")' : 'ပုံ ရွေးပါ');
+    : (vChosenSrc() === 'wm' ? 'Thumbnail tab မှာ Gemini ပုံကို QR ကပ်ပြီးမှ ရမယ် (ဒါမှမဟုတ် "ပုံအသစ် ရွေးမယ်")' : 'ပုံ ရွေးပါ');
   $('vMake').disabled = !(vAudioFile && img) || !!vRec;
 }
 document.querySelectorAll('input[name=vImgSrc]').forEach(r => r.onchange = vRefresh);
@@ -1825,7 +1853,7 @@ async function useSubtitle(s, btn){
       if (!chosen){ return renderFilePicker(files, meta); }
     }
     if (loadSubtitleText(chosen.name, chosen.text, meta)){
-      findStatus(`✓ ${chosen.name} ထည့်ပြီးပြီ — ③ မှာ ပုံစံရွေးပြီး ထုတ်လို့ရပြီ`);
+      findStatus(`✓ ${chosen.name} ထည့်ပြီးပြီ — Script tab မှာ ပုံစံရွေးပြီး ထုတ်လို့ရပြီ`);
       $('srtStat').scrollIntoView({behavior:'smooth', block:'center'});
     } else findStatus('ဒီဖိုင်ထဲမှာ subtitle မတွေ့ပါ — နောက်တစ်ခု စမ်းပါ', true);
   }catch(e){
@@ -1875,7 +1903,42 @@ document.addEventListener('pointerdown', e => {
   s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d/2}px;top:${e.clientY - r.top - d/2}px`;
   el.appendChild(s); s.addEventListener('animationend', () => s.remove());
 });
-addEventListener('scroll', () => $('appbar').classList.toggle('scrolled', scrollY > 4), {passive: true});
+addEventListener('scroll', () => $('topbar').classList.toggle('scrolled', scrollY > 4), {passive: true});
+
+/* ---------- tabs (swipe left/right to move between them) ---------- */
+const TABS = ['subtitle', 'script', 'thumb', 'video', 'settings'];
+let curTab = TABS.includes(store.get('tab')) ? store.get('tab') : 'subtitle';
+function showTab(t){
+  curTab = t; store.set('tab', t);
+  document.querySelectorAll('[data-panel]').forEach(el => el.hidden = el.dataset.panel !== t);
+  document.querySelectorAll('#tabs button').forEach(b => { const on = b.dataset.tab === t; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+  document.querySelector(`#tabs button[data-tab="${t}"]`)?.scrollIntoView({inline:'nearest', block:'nearest'});
+  scrollTo({top: 0});
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => showTab(b.dataset.go));
+(() => {
+  let x0 = null, y0 = 0;
+  const main = document.querySelector('main');
+  main.addEventListener('touchstart', e => {
+    if (e.target.closest('input,textarea,select,video,canvas,.list,.chips')) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, {passive: true});
+  main.addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    const i = TABS.indexOf(curTab) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < TABS.length) showTab(TABS[i]);
+  }, {passive: true});
+})();
+function markTabs(){
+  document.querySelector('#tabs [data-tab=subtitle]').classList.toggle('done', !!subText);
+  document.querySelector('#tabs [data-tab=script]').classList.toggle('done', hasOutput());
+  document.querySelector('#tabs [data-tab=thumb]').classList.toggle('done', !$('wmCanvas').hidden);
+  document.querySelector('#tabs [data-tab=video]').classList.toggle('done', !!vBlob);
+}
+showTab(curTab);
 
 // restore last output
 const last = store.get('last_output');
