@@ -176,6 +176,7 @@
   .qrrow{display:flex;gap:12px;align-items:center;margin-top:12px}
   .qrrow img{width:64px;height:64px;background:#fff;border-radius:12px;padding:4px;flex:none}
   .qrrow button{min-height:36px;padding:6px 16px;font-size:.82rem;margin-top:4px}
+  #ttsAudio{width:100%;margin-top:10px}
   #vOut{width:100%;max-height:70vh;border-radius:16px;margin-top:12px;background:#000}
   #wmCanvas{width:100%;border-radius:16px;margin-top:12px}
   textarea.keys{font-family:ui-monospace,monospace;font-size:.82rem;-webkit-text-security:disc}
@@ -423,6 +424,26 @@
     <h2>🎬 Video ထုတ်မယ် (ပုံ + အသံ)</h2>
     <small class="hint">Script tab က script ကို အပြင်မှာ text-to-speech နဲ့ အသံဖိုင်လုပ်ပြီး ဒီမှာထည့်ပါ။ ပုံနဲ့ပေါင်းပြီး MP4 video ထုတ်ပေးမယ်။</small>
 
+    <div class="divider">🎙️ ElevenLabs နဲ့ မြန်မာအသံ ထုတ်မယ်</div>
+    <div class="row">
+      <div><label>Voice</label><select id="ttsVoice"><option value="JBFqnCBsd6RMkjVDRZzb">George — ပုံပြောသူ (ယောက်ျား)</option></select></div>
+      <div><label>Model</label>
+        <select id="ttsModel">
+          <option value="eleven_v4">Eleven v4 — အရည်အသွေး ကောင်း</option>
+          <option value="eleven_v4_turbo">Eleven v4 Turbo — ပိုမြန်</option>
+        </select></div>
+    </div>
+    <label class="check"><input type="checkbox" id="ttsSkipTitle" checked> "ခေါင်းစဉ်:" စာကြောင်းကို အသံမထုတ်ဘူး</label>
+    <div class="btns"><button id="ttsMake" type="button">🎙️ Script ကို အသံထုတ်မယ်</button></div>
+    <div id="ttsprog" class="prog" hidden>
+      <div class="bar"><span id="ttsprogBar"></span></div>
+      <div class="ptext"><b id="ttsprogPct">0%</b><span id="ttsprogEta"></span></div>
+    </div>
+    <div class="stat" id="ttsStatus"></div>
+    <audio id="ttsAudio" controls hidden></audio>
+    <div class="btns" id="ttsSaveBox" hidden><button class="ghost" id="ttsSave" type="button">💾 mp3 save</button></div>
+
+    <div class="divider">ဒါမှမဟုတ် အသံဖိုင် ကိုယ်တိုင်ထည့်</div>
     <label>🎙️ အသံဖိုင် (mp3 / m4a / wav)</label>
     <div class="drop" id="vAudioDrop">🎙️ အသံဖိုင်ကို ဒီမှာ နှိပ်ပြီးရွေး
       <input type="file" id="vAudio" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" hidden>
@@ -1142,7 +1163,7 @@ function updateStats(t){
 
 /* ---------- buttons are active only when there is something to work on ---------- */
 const OUT_PLACEHOLDER = 'ဒီမှာ ပေါ်လာပါမယ်…';
-let thumbBusy = false;
+let thumbBusy = false, ttsBusy = false;
 const hasOutput = () => { const t = ($('output').textContent || '').trim(); return !!t && t !== OUT_PLACEHOLDER; };
 function refreshButtons(){
   if (typeof markTabs === 'function') try{ markTabs(); }catch(e){}
@@ -1157,6 +1178,7 @@ function refreshButtons(){
   $('thumbBtn').disabled = !(out || subText) || busy || thumbBusy;   // works from the script, or straight from the subtitle
   $('thumbAppPrompt').disabled = !(out || subText) || busy;
   $('pasteOut').disabled = busy;
+  if ($('ttsMake')) $('ttsMake').disabled = !out || busy || ttsBusy;
 }
 // ✨ copy a prompt that asks the Gemini app to polish the script in ④ (same facts, better Burmese)
 function buildPolishPrompt(script){
@@ -1494,14 +1516,93 @@ function vRefresh(){
 }
 document.querySelectorAll('input[name=vImgSrc]').forEach(r => r.onchange = vRefresh);
 $('vAudioDrop').onclick = () => $('vAudio').click();
-$('vAudio').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  vAudioFile = f;
-  const a = new Audio(URL.createObjectURL(f));
-  a.onloadedmetadata = () => { $('vAudioStat').textContent = `✓ ${f.name} — ${fmt(a.duration).replace(/^00:/, '')}`; };
-  a.onerror = () => { $('vAudioStat').textContent = `✓ ${f.name}`; };
+$('vAudio').onchange = e => { const f = e.target.files[0]; if (f) useAudioForVideo(f); };
+/* ---------- 🎙️ ElevenLabs text-to-speech (Burmese works on Eleven v4 / v4 Turbo) ---------- */
+const TTS_VOICE_KEY = 'tts_voice';
+function useAudioForVideo(file){
+  vAudioFile = file;
+  const a = new Audio(URL.createObjectURL(file));
+  a.onloadedmetadata = () => { $('vAudioStat').textContent = `✓ ${file.name} — ${fmt(a.duration).replace(/^00:/, '')}`; };
+  a.onerror = () => { $('vAudioStat').textContent = `✓ ${file.name}`; };
   vRefresh();
+}
+function ttsText(){
+  let t = $('output').textContent || '';
+  t = t.replace(/^\s*\[\d{2}:\d{2}:\d{2}\]\s*$/gm, '').replace(/\[\d{2}:\d{2}:\d{2}\]\s*/g, '');   // timestamps aren't read
+  if ($('ttsSkipTitle').checked) t = t.replace(/^\s*ခေါင်းစဉ်\s*[:：][^\n]*\n?/m, '');
+  return t.replace(/\n{3,}/g, '\n\n').trim();
+}
+async function loadTtsVoices(){
+  if (!proxy()) return;
+  let list = null;
+  try{ list = JSON.parse(store.get('tts_voices') || 'null'); }catch(e){}
+  if (!list){
+    try{
+      const r = await fetch(`${proxy()}/eleven/v2/voices?page_size=100&category=premade`);
+      const j = await r.json();
+      list = (j.voices || []).map(v => ({id: v.voice_id, name: v.name.split(' - ')[0], desc: v.name.split(' - ')[1] || '', g: (v.labels || {}).gender || ''}));
+      if (list.length) store.set('tts_voices', JSON.stringify(list));
+    }catch(e){ return; }
+  }
+  const cur = store.get(TTS_VOICE_KEY) || 'JBFqnCBsd6RMkjVDRZzb';
+  const gender = g => g === 'male' ? 'ယောက်ျား' : g === 'female' ? 'မိန်းမ' : 'ကြားနေ';
+  $('ttsVoice').innerHTML = list.map(v => `<option value="${esc(v.id)}" ${v.id === cur ? 'selected' : ''}>${esc(v.name)} — ${esc(gender(v.g))}${v.desc ? ' · ' + esc(v.desc) : ''}</option>`).join('');
+}
+$('ttsVoice').onchange = () => store.set(TTS_VOICE_KEY, $('ttsVoice').value);
+if (store.get('tts_model')) $('ttsModel').value = store.get('tts_model');
+$('ttsModel').onchange = () => store.set('tts_model', $('ttsModel').value);
+let ttsBlob = null, ttsUrl = '';
+$('ttsMake').onclick = async () => {
+  const text = ttsText();
+  if (!text) return $('ttsStatus').textContent = 'Script tab မှာ script အရင်ထုတ်ပါ (ဒါမှမဟုတ် paste လုပ်ပါ)';
+  if (!proxy()) return $('ttsStatus').textContent = 'Proxy (Cloudflare worker) လိုတယ်';
+  ttsBusy = true; refreshButtons(); $('ttsStatus').textContent = ''; $('ttsSaveBox').hidden = true;
+  // progress: the mp3 arrives as a stream; 128 kbps ≈ 16 KB per second of speech, ~600 Burmese characters a minute
+  const expectBytes = Math.max(40000, text.replace(/\s/g, '').length / 600 * 60 * 16000);
+  const box = $('ttsprog'); box.hidden = false; box.classList.remove('done');
+  const t0 = performance.now(), chunks = []; let got = 0;
+  const draw = () => {
+    const pct = Math.min(97, got / expectBytes * 100), sec = (performance.now() - t0) / 1000;
+    const rate = got / Math.max(sec, 0.5);
+    $('ttsprogBar').style.width = pct.toFixed(1) + '%'; $('ttsprogPct').textContent = Math.floor(pct) + '%';
+    $('ttsprogEta').textContent = got ? `အသံထုတ်နေတယ် · ~${fmtDur(Math.max(expectBytes - got, 0) / Math.max(rate, 1))} ကျန်` : 'ElevenLabs က စနေတယ်…';
+  };
+  const timer = setInterval(draw, 400);
+  try{
+    const r = await fetch(`${proxy()}/eleven/v1/text-to-speech/${encodeURIComponent($('ttsVoice').value)}/stream?output_format=mp3_44100_128`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({text, model_id: $('ttsModel').value, language_code: 'my'})
+    });
+    if (!r.ok){
+      let msg = `HTTP ${r.status}`; try{ const j = await r.json(); msg = j.detail?.message || j.detail || j.message || msg; }catch(e){}
+      throw new Error(r.status === 401 ? 'ElevenLabs key မှား/ခွင့်မရှိ — Cloudflare မှာ ELEVENLABS_KEY စစ်ပါ' : String(msg));
+    }
+    const reader = r.body.getReader();
+    while (true){ const {value, done} = await reader.read(); if (done) break; chunks.push(value); got += value.length; }
+    if (got < 2000) throw new Error('အသံဖိုင် မထွက်ဘူး');
+    ttsBlob = new Blob(chunks, {type: 'audio/mpeg'});
+    if (ttsUrl) URL.revokeObjectURL(ttsUrl);
+    ttsUrl = URL.createObjectURL(ttsBlob);
+    $('ttsAudio').src = ttsUrl; $('ttsAudio').hidden = false; $('ttsSaveBox').hidden = false;
+    const name = ($('title').value.trim() || 'movie').replace(/[\\/:*?"<>|]+/g, ' ') + '_voice.mp3';
+    useAudioForVideo(new File([ttsBlob], name, {type: 'audio/mpeg'}));
+    clearInterval(timer);
+    $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
+    $('ttsprogEta').textContent = `ပြီးပြီ · ${fmtDur((performance.now() - t0) / 1000)} ကြာတယ်`; box.classList.add('done');
+    $('ttsStatus').textContent = `✓ ${(ttsBlob.size / 1048576).toFixed(1)} MB — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
+  }catch(e){
+    clearInterval(timer); $('ttsprogEta').textContent = 'မရပါ';
+    $('ttsStatus').textContent = 'အသံမထုတ်နိုင်ပါ: ' + e.message;
+  }finally{ ttsBusy = false; refreshButtons(); }
 };
+$('ttsSave').onclick = () => {
+  if (!ttsBlob) return;
+  const a = document.createElement('a'); a.href = ttsUrl;
+  a.download = ($('title').value.trim() || 'movie').replace(/[\\/:*?"<>|]+/g, ' ') + '_voice.mp3';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+loadTtsVoices();
+
 $('vImgDrop').onclick = () => $('vImg').click();
 $('vImg').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
