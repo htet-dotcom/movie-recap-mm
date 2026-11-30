@@ -441,6 +441,12 @@
           <option value="eleven_v4_turbo">Eleven v4 Turbo — ပိုမြန်</option>
         </select></div>
     </div>
+    <label>အသံ တည်ငြိမ်မှု</label>
+    <select id="ttsStability">
+      <option value="0.5">သဘာဝ (ခံစားချက် ပိုပါ၊ ထပ်ဖတ်တာ ဖြစ်နိုင်)</option>
+      <option value="0.8" selected>တည်ငြိမ် — အကြံပြု</option>
+      <option value="1">အတည်ငြိမ်ဆုံး (ထပ်ဖတ်တာ အနည်းဆုံး)</option>
+    </select>
     <label class="check"><input type="checkbox" id="ttsSkipTitle" checked> "ခေါင်းစဉ်:" စာကြောင်းကို အသံမထုတ်ဘူး</label>
     <div class="btns"><button id="ttsMake" type="button">🎙️ Script ကို အသံထုတ်မယ်</button></div>
     <div id="ttsprog" class="prog" hidden>
@@ -1613,7 +1619,9 @@ async function loadTtsVoices(){
 $('ttsVoice').onchange = () => store.set(TTS_VOICE_KEY, $('ttsVoice').value);
 if (store.get('tts_model')) $('ttsModel').value = store.get('tts_model');
 $('ttsModel').onchange = () => store.set('tts_model', $('ttsModel').value);
-let ttsBlob = null, ttsUrl = '';
+if (store.get('tts_stab')) $('ttsStability').value = store.get('tts_stab');
+$('ttsStability').onchange = () => store.set('tts_stab', $('ttsStability').value);
+let ttsBlob = null, ttsUrl = '', ttsRedone = 0;
 function ttsRequest(body){
   return fetch(`${proxy()}/eleven/v1/text-to-speech/${encodeURIComponent($('ttsVoice').value)}/stream?output_format=mp3_44100_128`, {
     method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
@@ -1654,22 +1662,19 @@ $('ttsMake').onclick = async () => {
   };
   const timer = setInterval(draw, 400);
   try{
-    let useContext = true, redone = 0;
+    let redone = 0;
     for (let i = 0; i < parts.length; i++){
       partNo = i + 1;
-      // Burmese speech runs ~11 characters a second; a piece that comes back much longer has repeated itself → redo it
-      const expectSec = parts[i].replace(/\s/g, '').length / 11;
+      // Burmese speech runs ~11–13 characters a second; a piece that comes back longer than that has
+      // repeated or restarted a phrase → speak it again and keep the shortest take
+      const expectSec = parts[i].replace(/\s/g, '').length / 12;
       let best = null;
       for (let attempt = 0; attempt < 3; attempt++){
-        const body = {text: parts[i], model_id: $('ttsModel').value, language_code: 'my', seed: 7 + attempt * 11};
-        if (useContext && attempt === 0){
-          if (i > 0) body.previous_text = parts.slice(Math.max(0, i - 2), i).join('\n');
-          if (i < parts.length - 1) body.next_text = parts[i + 1];
-        }
+        // no previous/next context: with it, Eleven v4 sometimes starts a piece, stops and starts it again
+        const body = {text: parts[i], model_id: $('ttsModel').value, language_code: 'my', seed: 7 + attempt * 11,
+          voice_settings: {stability: +$('ttsStability').value, similarity_boost: 0.75, style: 0}};
         let r = await ttsRequest(body);
-        if (r.status === 400 && (body.previous_text || body.next_text)){   // model doesn't take context → plain requests
-          useContext = false; delete body.previous_text; delete body.next_text; r = await ttsRequest(body);
-        }
+        if (r.status === 400){ delete body.voice_settings; r = await ttsRequest(body); }
         if (!r.ok){
           let msg = `HTTP ${r.status}`; try{ const j = await r.json(); msg = j.detail?.message || j.detail || j.message || msg; }catch(e){}
           throw new Error(r.status === 401 ? 'ElevenLabs key မှား/ခွင့်မရှိ — Cloudflare မှာ ELEVENLABS_KEY စစ်ပါ' : String(msg));
@@ -1679,12 +1684,13 @@ $('ttsMake').onclick = async () => {
         while (true){ const {value, done} = await reader.read(); if (done) break; mine.push(value); bytes += value.length; got += value.length; }
         const sec = bytes / 16000;                     // 128 kbps
         if (!best || sec < best.sec){ if (best) got -= best.bytes; best = {mine, bytes, sec}; } else got -= bytes;
-        if (sec <= expectSec * 1.5 + 2) break;         // sounds right
+        if (sec <= expectSec * 1.25 + 1) break;        // sounds right
         redone++;
       }
       chunks.push(...best.mine);
     }
     if (redone) console.info(`TTS: ${redone} piece(s) re-spoken because they ran long`);
+    ttsRedone = redone;
     if (got < 2000) throw new Error('အသံဖိုင် မထွက်ဘူး');
     ttsBlob = new Blob(chunks, {type: 'audio/mpeg'});
     if (ttsUrl) URL.revokeObjectURL(ttsUrl);
@@ -1695,7 +1701,7 @@ $('ttsMake').onclick = async () => {
     clearInterval(timer);
     $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
     $('ttsprogEta').textContent = `ပြီးပြီ · ${fmtDur((performance.now() - t0) / 1000)} ကြာတယ်`; box.classList.add('done');
-    $('ttsStatus').textContent = `✓ ${(ttsBlob.size / 1048576).toFixed(1)} MB — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
+    $('ttsStatus').textContent = `✓ ${(ttsBlob.size / 1048576).toFixed(1)} MB${ttsRedone ? ` · ထပ်ဖတ်/ပြန်စတဲ့ အပိုင်း ${ttsRedone} ခု ပြန်ထုတ်ထားတယ်` : ''} — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
   }catch(e){
     clearInterval(timer); $('ttsprogEta').textContent = 'မရပါ';
     $('ttsStatus').textContent = 'အသံမထုတ်နိုင်ပါ: ' + e.message;
