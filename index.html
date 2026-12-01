@@ -180,6 +180,10 @@
   .qrrow img{width:64px;height:64px;background:#fff;border-radius:12px;padding:4px;flex:none}
   .qrrow button{min-height:36px;padding:6px 16px;font-size:.82rem;margin-top:4px}
   #ttsAudio{width:100%;margin-top:10px}
+  input[type=color]{height:44px;padding:4px;cursor:pointer}
+  .cp{min-height:34px;padding:4px 12px;font-size:.82rem}
+  .cappreview{margin-top:12px;padding:12px 14px;border-radius:10px;font-weight:700;font-size:1.05rem;line-height:1.7;text-align:center;background:linear-gradient(135deg,#3a2a28,#14100f)}
+  .cappreview .n{display:inline-block;transform:scale(1.08)}
   .speedbox{background:var(--md-surface-c);border-radius:12px;padding:4px 14px 12px;margin-top:10px}
   input[type=range].slider{-webkit-appearance:none;appearance:none;width:100%;height:4px;padding:0;border:0;border-radius:2px;background:var(--md-surface-highest);accent-color:var(--md-primary);box-shadow:none}
   input[type=range].slider::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--md-primary);border:0;cursor:pointer}
@@ -497,6 +501,25 @@
       <option value="karaoke">စာတန်းပုံစံ: ပြောနေတဲ့ စာလုံးကို တစ်လုံးချင်း အရောင်ပြ (karaoke)</option>
       <option value="line">စာတန်းပုံစံ: စာကြောင်းလိုက် ပြ</option>
     </select>
+    <div id="capColors" class="speedbox">
+      <label>🎨 Karaoke စာလုံး အရောင်</label>
+      <div class="chips" id="capPresets">
+        <button type="button" class="ghost cp" data-c="#FFD54F,#FFFFFF,#9E9E9E">🟡 အဝါ</button>
+        <button type="button" class="ghost cp" data-c="#FF5252,#FFFFFF,#9E9E9E">🔴 အနီ</button>
+        <button type="button" class="ghost cp" data-c="#69F0AE,#FFFFFF,#9E9E9E">🟢 အစိမ်း</button>
+        <button type="button" class="ghost cp" data-c="#40C4FF,#FFFFFF,#9E9E9E">🔵 အပြာ</button>
+        <button type="button" class="ghost cp" data-c="#FF80AB,#FFFFFF,#9E9E9E">🩷 ပန်းရောင်</button>
+        <button type="button" class="ghost cp" data-c="#FFFFFF,#FFD54F,#9E9E9E">⚪ အဖြူ/အဝါ</button>
+      </div>
+      <div class="row">
+        <div><label>ပြောနေတဲ့ စာလုံး</label><input type="color" id="capNow" value="#FFD54F"></div>
+        <div><label>ပြောပြီးသား</label><input type="color" id="capDone" value="#FFFFFF"></div>
+        <div><label>မပြောရသေး</label><input type="color" id="capNext" value="#9E9E9E"></div>
+      </div>
+      <label>စာတန်း နောက်ခံ အမှောင် — <b id="capBgVal">62%</b></label>
+      <input type="range" id="capBg" min="0" max="0.9" step="0.05" value="0.62" class="slider">
+      <div id="capPreview" class="cappreview"><span class="d">Matt Hagen ဟာ</span> <span class="n">ဟောလိဝုဒ်မှာ</span> <span class="x">နာမည်ကြီးလာတဲ့ သရုပ်ဆောင်။</span></div>
+    </div>
     <small class="hint" id="capHint">Karaoke စာတန်းက 🎙️ ElevenLabs နဲ့ ထုတ်တဲ့ အသံမှာ ရတယ် (စာလုံးတိုင်းရဲ့ အချိန်ကို ElevenLabs က ပေးတယ်)။ ကိုယ်တိုင်ထည့်တဲ့ အသံဖိုင်ဆိုရင် စာကြောင်းလိုက် ပြမယ်။</small>
     <label class="check"><input type="checkbox" id="vBars" checked> 🔊 အသံလှိုင်း bars</label>
     <label class="check"><input type="checkbox" id="vPulse" checked> ✨ အသံနဲ့လိုက်ပြီး ပုံ လှုပ်ခါ / အလင်းပြောင်း</label>
@@ -1940,6 +1963,7 @@ function makeScene(img, W, H, audio, dur){
   };
   const bars = 36, barState = new Float32Array(bars);
   const capFont = Math.round(Math.min(W, H) * 0.045);
+  const capNow = $('capNow').value, capDone = $('capDone').value, capNext = $('capNext').value, capBg = +$('capBg').value;
   const wrap = (text, maxW) => {
     const words = text.split(/(\s+)/), lines = []; let cur = '';
     for (const w of words){ const tryL = cur + w; if (cur && x.measureText(tryL).width > maxW){ lines.push(cur.trim()); cur = w.trimStart(); } else cur = tryL; }
@@ -1995,7 +2019,7 @@ function makeScene(img, W, H, audio, dur){
       const boxW = Math.min(W * 0.94, Math.max(...widths) + capFont * 1.6), boxH = lines.length * lh + capFont * 0.8;
       const cy = H * (H > W ? 0.78 : 0.82);
       x.globalAlpha = Math.min(1, (t - cap.a) / 0.15 + 0.001);
-      x.fillStyle = 'rgba(0,0,0,0.62)';
+      x.fillStyle = `rgba(0,0,0,${capBg})`;
       x.beginPath(); x.roundRect ? x.roundRect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH, capFont * 0.5) : x.rect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH); x.fill();
       lines.forEach((l, li) => {
         let lx = W / 2 - widths[li] / 2;
@@ -2004,10 +2028,10 @@ function makeScene(img, W, H, audio, dur){
           const now = t >= w.a && t < w.b + 0.05, done = t >= w.b + 0.05;
           if (now){
             x.save(); x.translate(lx + w.ww / 2, ly); x.scale(1.08, 1.08);
-            x.fillStyle = '#FFD54F'; x.shadowColor = 'rgba(255,213,79,0.6)'; x.shadowBlur = 18;
+            x.fillStyle = capNow; x.shadowColor = capNow; x.shadowBlur = 18;
             x.textAlign = 'center'; x.fillText(w.w, 0, 0); x.restore();
           } else {
-            x.fillStyle = done ? '#ffffff' : 'rgba(255,255,255,0.45)';
+            x.fillStyle = done ? capDone : capNext;
             x.fillText(w.w, lx, ly);
           }
           lx += w.ww + space;
@@ -2022,9 +2046,9 @@ function makeScene(img, W, H, audio, dur){
       const cy = H * (H > W ? 0.78 : 0.82);
       const k = Math.min(1, (t - cap.a) / 0.18);              // pop-in
       x.globalAlpha = k;
-      x.fillStyle = 'rgba(0,0,0,0.62)';
+      x.fillStyle = `rgba(0,0,0,${capBg})`;
       x.beginPath(); x.roundRect ? x.roundRect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH, capFont * 0.5) : x.rect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH); x.fill();
-      x.fillStyle = '#fff';
+      x.fillStyle = capDone;
       lines.forEach((l, i) => x.fillText(l, W / 2, cy - boxH / 2 + capFont * 0.4 + lh * (i + 0.5)));
       x.globalAlpha = 1;
     }
@@ -2189,11 +2213,28 @@ $('vSave').onclick = () => {
   a.download = `${name}_recap.${vBlob.type === 'video/mp4' ? 'mp4' : 'webm'}`;
   document.body.appendChild(a); a.click(); a.remove();
 };
-['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse'].forEach(id => {
+['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg'].forEach(id => {
   const el = $(id), k = 'opt_' + id, v = store.get(k);
   if (v !== null) el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v);
   el.addEventListener('change', () => store.set(k, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value));
 });
+function capPreview(){
+  const pv = $('capPreview'), bg = +$('capBg').value;
+  pv.querySelector('.n').style.cssText = `color:${$('capNow').value};text-shadow:0 0 12px ${$('capNow').value}`;
+  pv.querySelector('.d').style.color = $('capDone').value;
+  pv.querySelector('.x').style.color = $('capNext').value;
+  pv.style.boxShadow = `inset 0 0 0 999px rgba(0,0,0,${bg})`;
+  $('capBgVal').textContent = Math.round(bg * 100) + '%';
+  $('capColors').hidden = $('vCapStyle').value !== 'karaoke' || !$('vCaps').checked;
+}
+['capNow', 'capDone', 'capNext', 'capBg', 'vCapStyle', 'vCaps'].forEach(id => $(id).addEventListener('input', capPreview));
+['vCapStyle', 'vCaps'].forEach(id => $(id).addEventListener('change', capPreview));
+document.querySelectorAll('#capPresets .cp').forEach(b => b.onclick = () => {
+  const [n, d, x] = b.dataset.c.split(',');
+  [['capNow', n], ['capDone', d], ['capNext', x]].forEach(([id, v]) => { $(id).value = v; store.set('opt_' + id, v); });
+  capPreview();
+});
+capPreview();
 vRefresh();
 
 async function copyText(t){
