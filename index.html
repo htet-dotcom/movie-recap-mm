@@ -493,6 +493,11 @@
     <label>Animation</label>
     <label class="check"><input type="checkbox" id="vZoom" checked> 🎥 ပုံကို zoom / pan ရွေ့လျားမယ် (Ken Burns)</label>
     <label class="check"><input type="checkbox" id="vCaps" checked> 💬 Script ကနေ စာတန်း ထိုးမယ်</label>
+    <select id="vCapStyle" style="margin-top:6px">
+      <option value="karaoke">စာတန်းပုံစံ: ပြောနေတဲ့ စာလုံးကို တစ်လုံးချင်း အရောင်ပြ (karaoke)</option>
+      <option value="line">စာတန်းပုံစံ: စာကြောင်းလိုက် ပြ</option>
+    </select>
+    <small class="hint" id="capHint">Karaoke စာတန်းက 🎙️ ElevenLabs နဲ့ ထုတ်တဲ့ အသံမှာ ရတယ် (စာလုံးတိုင်းရဲ့ အချိန်ကို ElevenLabs က ပေးတယ်)။ ကိုယ်တိုင်ထည့်တဲ့ အသံဖိုင်ဆိုရင် စာကြောင်းလိုက် ပြမယ်။</small>
     <label class="check"><input type="checkbox" id="vBars" checked> 🔊 အသံလှိုင်း bars</label>
     <label class="check"><input type="checkbox" id="vPulse" checked> ✨ အသံနဲ့လိုက်ပြီး ပုံ လှုပ်ခါ / အလင်းပြောင်း</label>
 
@@ -1616,7 +1621,7 @@ $('wmSave').onclick = () => {
 loadQr();
 
 /* ---------- ⑥ video: still image + voice-over → MP4 (recorded in the browser, real time) ---------- */
-let vAudioFile = null, vImgEl = null, vRec = null, vBlob = null, vUrl = '';
+let vAudioFile = null, vImgEl = null, vRec = null, vBlob = null, vUrl = '', vWords = null;
 const vChosenSrc = () => document.querySelector('input[name=vImgSrc]:checked').value;
 function vImageReady(){
   if (vChosenSrc() === 'wm') return !$('wmCanvas').hidden ? $('wmCanvas') : null;
@@ -1634,6 +1639,7 @@ document.querySelectorAll('input[name=vImgSrc]').forEach(r => r.onchange = vRefr
 $('vAudioDrop').onclick = () => $('vAudio').click();
 $('vAudio').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
+  vWords = null;
   // your own file: the speed slider works on it too
   ttsRaw = f; ttsRawBuf = null; ttsOwnName = f.name.replace(/\.[^.]+$/, '');
   try{ await applyTtsSpeed(); }catch(err){ useAudioForVideo(f); }
@@ -1676,7 +1682,8 @@ if (store.get('tts_stab')) $('ttsStability').value = store.get('tts_stab');
 $('ttsStability').onchange = () => store.set('tts_stab', $('ttsStability').value);
 let ttsBlob = null, ttsUrl = '', ttsRedone = 0;
 function ttsRequest(body){
-  return fetch(`${proxy()}/eleven/v1/text-to-speech/${encodeURIComponent($('ttsVoice').value)}/stream?output_format=mp3_44100_128`, {
+  // /with-timestamps: the mp3 (base64) plus the time of every character → word-by-word captions
+  return fetch(`${proxy()}/eleven/v1/text-to-speech/${encodeURIComponent($('ttsVoice').value)}/with-timestamps?output_format=mp3_44100_128`, {
     method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
   });
 }
@@ -1715,7 +1722,7 @@ $('ttsMake').onclick = async () => {
   };
   const timer = setInterval(draw, 400);
   try{
-    let redone = 0;
+    let redone = 0, offset = 0; const words = [];
     for (let i = 0; i < parts.length; i++){
       partNo = i + 1;
       // Burmese speech runs ~11–13 characters a second; a piece that comes back longer than that has
@@ -1732,16 +1739,20 @@ $('ttsMake').onclick = async () => {
           let msg = `HTTP ${r.status}`; try{ const j = await r.json(); msg = j.detail?.message || j.detail || j.message || msg; }catch(e){}
           throw new Error(r.status === 401 ? 'ElevenLabs key မှား/ခွင့်မရှိ — Cloudflare မှာ ELEVENLABS_KEY စစ်ပါ' : String(msg));
         }
-        const mine = []; let bytes = 0;
-        const reader = r.body.getReader();
-        while (true){ const {value, done} = await reader.read(); if (done) break; mine.push(value); bytes += value.length; got += value.length; }
+        const j = await r.json();
+        const bin = Uint8Array.from(atob(j.audio_base64 || ''), c => c.charCodeAt(0));
+        const mine = [bin], bytes = bin.length; got += bytes;
         const sec = bytes / 16000;                     // 128 kbps
-        if (!best || sec < best.sec){ if (best) got -= best.bytes; best = {mine, bytes, sec}; } else got -= bytes;
+        const al = j.alignment || j.normalized_alignment || null;
+        if (!best || sec < best.sec){ if (best) got -= best.bytes; best = {mine, bytes, sec, al}; } else got -= bytes;
         if (sec <= expectSec * 1.25 + 1) break;        // sounds right
         redone++;
       }
       chunks.push(...best.mine);
+      words.push(...alignToWords(parts[i], best.al, offset));
+      offset += best.sec;
     }
+    ttsWords = words;
     if (redone) console.info(`TTS: ${redone} piece(s) re-spoken because they ran long`);
     ttsRedone = redone;
     if (got < 2000) throw new Error('အသံဖိုင် မထွက်ဘူး');
@@ -1767,6 +1778,24 @@ $('ttsSave').onclick = () => {
 /* ---------- voice speed: Eleven v4 ignores its speed setting, so the app time-stretches the audio
    (WSOLA — same pitch, different pace). Changing the slider later re-applies it without new credits. ---------- */
 let ttsRaw = null, ttsRawBuf = null, ttsOwnName = '';
+let ttsWords = null;            // [{w, a, b, end}] word timings of the ElevenLabs voice at 1× (seconds)
+// character times of one piece → words (split at spaces), shifted by where the piece starts in the full audio
+function alignToWords(text, al, offset){
+  if (!al || !al.characters || !al.character_start_times_seconds) return [];
+  const ch = al.characters, st = al.character_start_times_seconds, en = al.character_end_times_seconds || st;
+  const out = []; let cur = '', a = null, b = 0;
+  for (let i = 0; i <= ch.length; i++){
+    const c = ch[i];
+    if (i === ch.length || /\s/.test(c)){
+      if (cur.trim()) out.push({w: cur, a: offset + a, b: offset + b, end: /[။?!]$/.test(cur)});
+      cur = ''; a = null; continue;
+    }
+    if (a === null) a = st[i];
+    cur += c; b = en[i];
+  }
+  if (out.length) out[out.length - 1].end = true;   // a new piece is a new caption page
+  return out;
+}
 function timeStretch(buf, speed){
   if (Math.abs(speed - 1) < 0.01) return buf;
   const sr = buf.sampleRate, ch = buf.numberOfChannels, len = buf.length;
@@ -1824,6 +1853,7 @@ async function applyTtsSpeed(){
   ttsUrl = URL.createObjectURL(ttsBlob);
   $('ttsAudio').src = ttsUrl; $('ttsAudio').hidden = false; $('ttsSaveBox').hidden = false;
   useAudioForVideo(new File([ttsBlob], base + (ttsBlob.type === 'audio/wav' ? '.wav' : '.mp3'), {type: ttsBlob.type}));
+  vWords = (!ttsOwnName && ttsWords && ttsWords.length) ? ttsWords.map(x => ({...x, a: x.a / speed, b: x.b / speed})) : null;
 }
 const showSpeed = () => { $('ttsSpeedVal').textContent = (+$('ttsSpeed').value).toFixed(2) + '×'; };
 if (store.get('tts_speed')) $('ttsSpeed').value = store.get('tts_speed');
@@ -1869,7 +1899,20 @@ function videoSize(img){
 }
 // caption lines timed by character count across the voice-over
 function captionTimeline(dur){
-  if (!$('vCaps').checked || !hasOutput()) return [];
+  if (!$('vCaps').checked) return [];
+  if (vWords && vWords.length && $('vCapStyle').value === 'karaoke'){
+    // pages of words: break at sentence ends or when a page gets long; each word lights up as it is spoken
+    const pages = []; let pg = null;
+    for (const w of vWords){
+      if (!pg) pg = {words: [], a: w.a, b: w.b, chars: 0};
+      pg.words.push(w); pg.b = w.b; pg.chars += w.w.length;
+      if (w.end || pg.chars > 38){ pages.push(pg); pg = null; }
+    }
+    if (pg) pages.push(pg);
+    pages.forEach((p, i) => { p.show = i ? Math.min(p.a, pages[i - 1].b) : 0; p.hide = pages[i + 1] ? pages[i + 1].a : dur; });
+    return pages.map(p => ({a: p.show, b: p.hide, words: p.words, text: p.words.map(w => w.w).join(' ')}));
+  }
+  if (!hasOutput()) return [];
   const sents = (ttsText().match(/[^။?!\n]+[။?!]?/g) || []).map(x => x.trim()).filter(x => x.length > 1);
   const total = sents.reduce((n, x) => n + x.replace(/\s/g, '').length, 0) || 1;
   let t = 0; const out = [];
@@ -1937,7 +1980,41 @@ function makeScene(img, W, H, audio, dur){
     }
     // caption
     const cap = caps.find(k => t >= k.a && t < k.b);
-    if (cap){
+    if (cap && cap.words){
+      // karaoke: spoken words white, the current word yellow and a little bigger, upcoming words dim
+      x.font = `700 ${capFont}px "Noto Sans Myanmar", "Padauk", sans-serif`;
+      x.textBaseline = 'middle'; x.textAlign = 'left';
+      const space = x.measureText(' ').width, maxW = W * 0.84, lh = capFont * 1.75;
+      const lines = [[]]; let lw = 0;
+      for (const w of cap.words){
+        const ww = x.measureText(w.w).width;
+        if (lines[lines.length - 1].length && lw + space + ww > maxW){ lines.push([]); lw = 0; }
+        const line = lines[lines.length - 1]; line.push({...w, ww}); lw += (line.length > 1 ? space : 0) + ww;
+      }
+      const widths = lines.map(l => l.reduce((n, w, i) => n + w.ww + (i ? space : 0), 0));
+      const boxW = Math.min(W * 0.94, Math.max(...widths) + capFont * 1.6), boxH = lines.length * lh + capFont * 0.8;
+      const cy = H * (H > W ? 0.78 : 0.82);
+      x.globalAlpha = Math.min(1, (t - cap.a) / 0.15 + 0.001);
+      x.fillStyle = 'rgba(0,0,0,0.62)';
+      x.beginPath(); x.roundRect ? x.roundRect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH, capFont * 0.5) : x.rect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH); x.fill();
+      lines.forEach((l, li) => {
+        let lx = W / 2 - widths[li] / 2;
+        const ly = cy - boxH / 2 + capFont * 0.4 + lh * (li + 0.5);
+        for (const w of l){
+          const now = t >= w.a && t < w.b + 0.05, done = t >= w.b + 0.05;
+          if (now){
+            x.save(); x.translate(lx + w.ww / 2, ly); x.scale(1.08, 1.08);
+            x.fillStyle = '#FFD54F'; x.shadowColor = 'rgba(255,213,79,0.6)'; x.shadowBlur = 18;
+            x.textAlign = 'center'; x.fillText(w.w, 0, 0); x.restore();
+          } else {
+            x.fillStyle = done ? '#ffffff' : 'rgba(255,255,255,0.45)';
+            x.fillText(w.w, lx, ly);
+          }
+          lx += w.ww + space;
+        }
+      });
+      x.globalAlpha = 1;
+    } else if (cap){
       x.font = `700 ${capFont}px "Noto Sans Myanmar", "Padauk", sans-serif`;
       x.textAlign = 'center'; x.textBaseline = 'middle';
       const lines = wrap(cap.text, W * 0.84), lh = capFont * 1.75;
@@ -2112,7 +2189,7 @@ $('vSave').onclick = () => {
   a.download = `${name}_recap.${vBlob.type === 'video/mp4' ? 'mp4' : 'webm'}`;
   document.body.appendChild(a); a.click(); a.remove();
 };
-['vSize', 'vZoom', 'vCaps', 'vBars', 'vPulse'].forEach(id => {
+['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse'].forEach(id => {
   const el = $(id), k = 'opt_' + id, v = store.get(k);
   if (v !== null) el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v);
   el.addEventListener('change', () => store.set(k, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value));
