@@ -1965,70 +1965,154 @@ function captionTimeline(dur){
 /* ---------- 🧑‍💼 talking cartoon presenter (original design): mouth follows the voice, blinks, nods ---------- */
 let avPhotoImg = null;
 function drawAvatar(x, cx, cy, r, lv, t, style){
+  const f = style === 'f';
   x.save();
   x.translate(cx, cy);
-  // badge
-  x.shadowColor = 'rgba(0,0,0,0.5)'; x.shadowBlur = r * 0.25;
-  x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, r * 1.06, 0, Math.PI * 2); x.fill();
-  x.shadowBlur = 0;
-  const g = x.createLinearGradient(0, -r, 0, r); g.addColorStop(0, '#3d5a80'); g.addColorStop(1, '#1d2d44');
-  x.fillStyle = g; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill();
+  // ---- badge: soft shadow, gradient ring, studio backdrop with bokeh
+  x.shadowColor = 'rgba(0,0,0,0.55)'; x.shadowBlur = r * 0.3; x.shadowOffsetY = r * 0.06;
+  const ring = x.createLinearGradient(-r, -r, r, r); ring.addColorStop(0, '#ff8a65'); ring.addColorStop(1, '#e53935');
+  x.fillStyle = ring; x.beginPath(); x.arc(0, 0, r * 1.07, 0, Math.PI * 2); x.fill();
+  x.shadowColor = 'transparent';
+  const bg = x.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.1, 0, 0, r * 1.1);
+  bg.addColorStop(0, f ? '#4a3a6b' : '#2f5d7c'); bg.addColorStop(1, f ? '#1d1630' : '#0f2233');
+  x.fillStyle = bg; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill();
   x.save(); x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.clip();
+  for (const [bx, by, br, a] of [[-0.62, -0.5, 0.16, 0.10], [0.66, -0.42, 0.11, 0.12], [-0.7, 0.2, 0.09, 0.08], [0.55, 0.05, 0.07, 0.1]]){
+    x.fillStyle = `rgba(255,214,170,${a})`; x.beginPath(); x.arc(bx * r, by * r, br * r, 0, Math.PI * 2); x.fill();
+  }
   if (style === 'photo' && avPhotoImg){
-    const k = 1 + lv * 0.06, iw = avPhotoImg.naturalWidth, ih = avPhotoImg.naturalHeight, s = (2 * r / Math.min(iw, ih)) * k;
-    x.drawImage(avPhotoImg, -iw * s / 2, -ih * s / 2 + Math.sin(t * 9) * lv * r * 0.04, iw * s, ih * s);
+    const k = 1 + lv * 0.06, iw = avPhotoImg.naturalWidth, ih = avPhotoImg.naturalHeight, sc = (2 * r / Math.min(iw, ih)) * k;
+    x.drawImage(avPhotoImg, -iw * sc / 2, -ih * sc / 2 + Math.sin(t * 9) * lv * r * 0.04, iw * sc, ih * sc);
     x.restore(); x.restore(); return;
   }
-  const f = style === 'f';
-  const skin = '#f2c29b', skinDark = '#d9a07a', hair = f ? '#2b1b17' : '#1e1a19', shirt = f ? '#c2185b' : '#263238';
-  const nod = Math.sin(t * 2.1) * 0.025 + lv * 0.04 * Math.sin(t * 7);
-  // body
-  x.fillStyle = shirt; x.beginPath(); x.ellipse(0, r * 0.95, r * 0.78, r * 0.5, 0, Math.PI, 0); x.fill();
-  x.fillStyle = f ? '#f8bbd0' : '#eceff1'; x.beginPath(); x.moveTo(-r * 0.16, r * 0.47); x.lineTo(0, r * 0.66); x.lineTo(r * 0.16, r * 0.47); x.fill();
-  x.fillStyle = skinDark; x.fillRect(-r * 0.12, r * 0.3, r * 0.24, r * 0.2);
-  x.rotate(nod); x.translate(0, -r * 0.08 + lv * r * 0.015);
-  // hair behind (long hair)
-  if (f){                                             // long hair: falls behind the shoulders on both sides, not under the chin
-    x.fillStyle = hair; x.beginPath(); x.ellipse(0, -r * 0.08, r * 0.5, r * 0.52, 0, 0, Math.PI * 2); x.fill();
-    x.fillRect(-r * 0.5, -r * 0.08, r * 0.22, r * 0.62); x.fillRect(r * 0.28, -r * 0.08, r * 0.22, r * 0.62);
-  }
-  // ears + head
-  x.fillStyle = skin;
-  x.beginPath(); x.ellipse(-r * 0.4, 0, r * 0.08, r * 0.12, 0, 0, Math.PI * 2); x.ellipse(r * 0.4, 0, r * 0.08, r * 0.12, 0, 0, Math.PI * 2); x.fill();
-  x.beginPath(); x.ellipse(0, -r * 0.02, r * 0.4, r * 0.48, 0, 0, Math.PI * 2); x.fill();
-  // hair on top
-  x.fillStyle = hair; x.beginPath();
-  if (f){ x.ellipse(0, -r * 0.32, r * 0.43, r * 0.24, 0, Math.PI, 0); x.quadraticCurveTo(r * 0.1, -r * 0.3, -r * 0.43, -r * 0.2); }
-  else { x.ellipse(0, -r * 0.33, r * 0.42, r * 0.22, 0, Math.PI, 0); x.lineTo(r * 0.42, -r * 0.18); x.quadraticCurveTo(0, -r * 0.4, -r * 0.42, -r * 0.18); }
-  x.fill();
-  // eyebrows (lift when the voice gets loud)
-  const lift = lv * r * 0.04;
-  x.strokeStyle = hair; x.lineWidth = r * 0.045; x.lineCap = 'round';
-  x.beginPath(); x.moveTo(-r * 0.24, -r * 0.17 - lift); x.lineTo(-r * 0.09, -r * 0.19 - lift); x.moveTo(r * 0.09, -r * 0.19 - lift); x.lineTo(r * 0.24, -r * 0.17 - lift); x.stroke();
-  // eyes with blinks
-  const bl = (t % 3.7) < 0.13 ? 0.12 : 1;
-  for (const ex of [-r * 0.16, r * 0.16]){
-    x.fillStyle = '#fff'; x.beginPath(); x.ellipse(ex, -r * 0.07, r * 0.075, r * 0.06 * bl, 0, 0, Math.PI * 2); x.fill();
-    if (bl > 0.5){ x.fillStyle = '#3e2723'; x.beginPath(); x.arc(ex + Math.sin(t * 0.7) * r * 0.012, -r * 0.065, r * 0.036, 0, Math.PI * 2); x.fill(); }
-  }
-  if (f){ x.fillStyle = 'rgba(233,30,99,0.18)'; x.beginPath(); x.arc(-r * 0.25, r * 0.1, r * 0.07, 0, Math.PI * 2); x.arc(r * 0.25, r * 0.1, r * 0.07, 0, Math.PI * 2); x.fill(); }
-  // nose
-  x.strokeStyle = skinDark; x.lineWidth = r * 0.025; x.beginPath(); x.moveTo(0, -r * 0.02); x.quadraticCurveTo(r * 0.05, r * 0.08, -r * 0.01, r * 0.1); x.stroke();
-  // mouth: open with the voice, the shape changes a little like vowels
-  const open = Math.min(1, lv * 1.8) * (0.75 + 0.25 * Math.sin(t * 23));
-  const mw = r * (0.13 + 0.05 * Math.sin(t * 17) * open), mh = r * 0.17 * open;
-  if (open > 0.08){
-    x.fillStyle = '#5d1a1a'; x.beginPath(); x.ellipse(0, r * 0.22, mw, mh, 0, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#fff'; x.fillRect(-mw * 0.7, r * 0.22 - mh, mw * 1.4, Math.min(mh * 0.35, r * 0.035));
-    x.fillStyle = '#e57373'; x.beginPath(); x.ellipse(0, r * 0.22 + mh * 0.55, mw * 0.6, mh * 0.35, 0, 0, Math.PI * 2); x.fill();
+  const skin = f ? '#f6cfb0' : '#e9b98f', skinShade = f ? '#e3a987' : '#cf9670', skinLight = f ? '#ffe3cf' : '#f7d2b0';
+  const hairC = f ? '#3b2219' : '#231a16', hairHi = f ? '#7a4a36' : '#4d3a30';
+  const nod = Math.sin(t * 2.1) * 0.022 + lv * 0.035 * Math.sin(t * 7);
+  // ---- body
+  x.save();
+  const body = x.createLinearGradient(0, r * 0.45, 0, r);
+  if (f){ body.addColorStop(0, '#ec407a'); body.addColorStop(1, '#ad1457'); } else { body.addColorStop(0, '#37474f'); body.addColorStop(1, '#1c262b'); }
+  x.fillStyle = body;
+  x.beginPath(); x.moveTo(-r * 0.95, r * 1.05); x.bezierCurveTo(-r * 0.85, r * 0.62, -r * 0.45, r * 0.5, 0, r * 0.5);
+  x.bezierCurveTo(r * 0.45, r * 0.5, r * 0.85, r * 0.62, r * 0.95, r * 1.05); x.closePath(); x.fill();
+  if (f){
+    x.fillStyle = skin; x.beginPath(); x.moveTo(-r * 0.2, r * 0.5); x.quadraticCurveTo(0, r * 0.82, r * 0.2, r * 0.5); x.fill();   // V neckline
+    x.strokeStyle = '#ffd54f'; x.lineWidth = r * 0.018; x.beginPath(); x.arc(0, r * 0.52, r * 0.13, 0.25 * Math.PI, 0.75 * Math.PI); x.stroke();
+    x.fillStyle = '#ffd54f'; x.beginPath(); x.arc(0, r * 0.66, r * 0.03, 0, Math.PI * 2); x.fill();
   } else {
-    x.strokeStyle = '#8d3a3a'; x.lineWidth = r * 0.03; x.beginPath(); x.moveTo(-r * 0.1, r * 0.2); x.quadraticCurveTo(0, r * 0.27, r * 0.1, r * 0.2); x.stroke();
+    x.fillStyle = '#f5f5f5'; x.beginPath(); x.moveTo(-r * 0.2, r * 0.5); x.lineTo(0, r * 0.85); x.lineTo(r * 0.2, r * 0.5); x.fill();  // shirt
+    x.fillStyle = '#b71c1c'; x.beginPath(); x.moveTo(-r * 0.04, r * 0.56); x.lineTo(r * 0.04, r * 0.56); x.lineTo(r * 0.06, r * 0.9); x.lineTo(0, r * 0.98); x.lineTo(-r * 0.06, r * 0.9); x.fill();  // tie
+    x.fillStyle = '#263238';                                                                                        // lapels
+    x.beginPath(); x.moveTo(-r * 0.22, r * 0.5); x.lineTo(-r * 0.06, r * 0.86); x.lineTo(-r * 0.36, r * 0.62); x.fill();
+    x.beginPath(); x.moveTo(r * 0.22, r * 0.5); x.lineTo(r * 0.06, r * 0.86); x.lineTo(r * 0.36, r * 0.62); x.fill();
   }
+  // neck
+  const neck = x.createLinearGradient(0, r * 0.28, 0, r * 0.55); neck.addColorStop(0, skinShade); neck.addColorStop(1, skin);
+  x.fillStyle = neck; x.beginPath(); x.moveTo(-r * 0.13, r * 0.25); x.lineTo(r * 0.13, r * 0.25); x.lineTo(r * 0.15, r * 0.52); x.quadraticCurveTo(0, r * 0.6, -r * 0.15, r * 0.52); x.fill();
   x.restore();
-  // small mic in front
-  x.rotate(0);
-  x.fillStyle = '#212121'; x.beginPath(); x.roundRect ? x.roundRect(r * 0.46, r * 0.35, r * 0.16, r * 0.26, r * 0.08) : x.rect(r * 0.46, r * 0.35, r * 0.16, r * 0.26); x.fill();
-  x.fillStyle = '#9e9e9e'; x.fillRect(r * 0.52, r * 0.6, r * 0.04, r * 0.3);
+  // ---- head (nods with the voice)
+  x.rotate(nod); x.translate(0, -r * 0.12 + lv * r * 0.012); x.scale(1.14, 1.14);
+  // long hair behind (female)
+  if (f){
+    const lh = x.createLinearGradient(0, -r * 0.6, 0, r * 0.6); lh.addColorStop(0, hairHi); lh.addColorStop(0.4, hairC); lh.addColorStop(1, hairC);
+    x.fillStyle = lh; x.beginPath(); x.moveTo(-r * 0.46, -r * 0.2);
+    x.bezierCurveTo(-r * 0.6, r * 0.15, -r * 0.55, r * 0.42, -r * 0.36, r * 0.5); x.quadraticCurveTo(-r * 0.2, r * 0.38, -r * 0.18, r * 0.22);
+    x.lineTo(r * 0.18, r * 0.22); x.quadraticCurveTo(r * 0.2, r * 0.38, r * 0.36, r * 0.5);
+    x.bezierCurveTo(r * 0.55, r * 0.42, r * 0.6, r * 0.15, r * 0.46, -r * 0.2); x.closePath(); x.fill();
+  }
+  // ears
+  for (const sx of [-1, 1]){
+    x.fillStyle = skinShade; x.beginPath(); x.ellipse(sx * r * 0.36, -r * 0.02, r * 0.07, r * 0.11, sx * 0.2, 0, Math.PI * 2); x.fill();
+    x.fillStyle = skin; x.beginPath(); x.ellipse(sx * r * 0.355, -r * 0.02, r * 0.045, r * 0.08, sx * 0.2, 0, Math.PI * 2); x.fill();
+  }
+  // face shape with soft shading
+  const face = x.createRadialGradient(-r * 0.08, -r * 0.12, r * 0.05, 0, 0, r * 0.5);
+  face.addColorStop(0, skinLight); face.addColorStop(0.6, skin); face.addColorStop(1, skinShade);
+  x.fillStyle = face;
+  x.beginPath(); x.moveTo(0, -r * 0.45);
+  x.bezierCurveTo(r * 0.3, -r * 0.45, r * 0.37, -r * 0.25, r * 0.36, -r * 0.05);
+  x.bezierCurveTo(r * 0.35, r * 0.18, r * 0.2, r * (f ? 0.36 : 0.38), 0, r * (f ? 0.4 : 0.42));
+  x.bezierCurveTo(-r * 0.2, r * (f ? 0.36 : 0.38), -r * 0.35, r * 0.18, -r * 0.36, -r * 0.05);
+  x.bezierCurveTo(-r * 0.37, -r * 0.25, -r * 0.3, -r * 0.45, 0, -r * 0.45); x.fill();
+  // cheeks
+  x.fillStyle = f ? 'rgba(240,98,146,0.28)' : 'rgba(229,115,115,0.16)';
+  for (const sx of [-1, 1]){ x.beginPath(); x.ellipse(sx * r * 0.2, r * 0.12, r * 0.07, r * 0.045, 0, 0, Math.PI * 2); x.fill(); }
+  // hair on top with a highlight
+  const hg = x.createLinearGradient(-r * 0.3, -r * 0.55, r * 0.3, -r * 0.15); hg.addColorStop(0, hairHi); hg.addColorStop(0.5, hairC); hg.addColorStop(1, hairC);
+  x.fillStyle = hg; x.beginPath();
+  if (f){   // side-swept bangs
+    x.moveTo(-r * 0.4, -r * 0.05); x.bezierCurveTo(-r * 0.45, -r * 0.45, -r * 0.15, -r * 0.6, r * 0.12, -r * 0.55);
+    x.bezierCurveTo(r * 0.38, -r * 0.5, r * 0.46, -r * 0.25, r * 0.4, -r * 0.02);
+    x.bezierCurveTo(r * 0.34, -r * 0.25, r * 0.15, -r * 0.33, -r * 0.05, -r * 0.3);
+    x.bezierCurveTo(-r * 0.2, -r * 0.27, -r * 0.33, -r * 0.18, -r * 0.4, -r * 0.05);
+  } else {  // short modern quiff
+    x.moveTo(-r * 0.37, -r * 0.08); x.bezierCurveTo(-r * 0.42, -r * 0.42, -r * 0.2, -r * 0.6, r * 0.08, -r * 0.6);
+    x.bezierCurveTo(r * 0.32, -r * 0.6, r * 0.44, -r * 0.42, r * 0.37, -r * 0.08);
+    x.bezierCurveTo(r * 0.33, -r * 0.26, r * 0.22, -r * 0.33, r * 0.05, -r * 0.34);
+    x.bezierCurveTo(-r * 0.12, -r * 0.36, -r * 0.3, -r * 0.28, -r * 0.37, -r * 0.08);
+  }
+  x.fill();
+  x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = r * 0.02;
+  x.beginPath(); x.moveTo(-r * 0.18, -r * 0.5); x.quadraticCurveTo(r * 0.02, -r * 0.57, r * 0.2, -r * 0.5); x.stroke();
+  // eyebrows (lift when the voice gets loud)
+  const lift = lv * r * 0.035;
+  x.fillStyle = hairC;
+  for (const sx of [-1, 1]){
+    x.beginPath(); x.moveTo(sx * r * 0.07, -r * 0.17 - lift); x.quadraticCurveTo(sx * r * 0.16, -r * (f ? 0.23 : 0.22) - lift, sx * r * 0.26, -r * 0.17 - lift);
+    x.quadraticCurveTo(sx * r * 0.16, -r * (f ? 0.2 : 0.18) - lift, sx * r * 0.07, -r * 0.15 - lift); x.fill();
+  }
+  // eyes: almond shape, coloured iris, highlights, blinks
+  const open = (t % 3.7) < 0.12 ? 0.08 : 1;
+  const look = Math.sin(t * 0.6) * r * 0.01;
+  for (const sx of [-1, 1]){
+    const ex = sx * r * 0.155, ey = -r * 0.06, ew = r * 0.085, eh = r * 0.055 * open;
+    x.save();
+    x.beginPath(); x.moveTo(ex - ew, ey); x.quadraticCurveTo(ex, ey - eh * 1.6, ex + ew, ey); x.quadraticCurveTo(ex, ey + eh * 1.2, ex - ew, ey); x.closePath();
+    x.fillStyle = '#fff'; x.fill(); x.clip();
+    if (open > 0.5){
+      const ir = x.createRadialGradient(ex + look, ey, r * 0.005, ex + look, ey, r * 0.05);
+      ir.addColorStop(0, '#8d6e63'); ir.addColorStop(0.7, '#4e342e'); ir.addColorStop(1, '#2b1b17');
+      x.fillStyle = ir; x.beginPath(); x.arc(ex + look, ey + r * 0.004, r * 0.047, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#120a08'; x.beginPath(); x.arc(ex + look, ey + r * 0.004, r * 0.021, 0, Math.PI * 2); x.fill();
+      x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.arc(ex + look - r * 0.015, ey - r * 0.015, r * 0.011, 0, Math.PI * 2); x.fill();
+    }
+    x.restore();
+    // upper lid line (+ lashes for her)
+    x.strokeStyle = '#2b1b17'; x.lineWidth = r * (f ? 0.022 : 0.016); x.lineCap = 'round';
+    x.beginPath(); x.moveTo(ex - ew, ey); x.quadraticCurveTo(ex, ey - eh * 1.6, ex + ew, ey); x.stroke();
+    if (f && open > 0.5){ x.beginPath(); x.moveTo(ex + sx * ew * 0.9, ey - eh * 0.4); x.lineTo(ex + sx * ew * 1.25, ey - eh * 0.9); x.stroke(); }
+  }
+  // nose
+  x.strokeStyle = skinShade; x.lineWidth = r * 0.02; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(r * 0.01, -r * 0.02); x.quadraticCurveTo(r * 0.045, r * 0.08, r * 0.005, r * 0.1); x.stroke();
+  x.fillStyle = 'rgba(160,90,60,0.35)'; x.beginPath(); x.arc(-r * 0.025, r * 0.1, r * 0.012, 0, Math.PI * 2); x.arc(r * 0.03, r * 0.1, r * 0.012, 0, Math.PI * 2); x.fill();
+  // mouth: opens with the voice, shape changes a little like vowels
+  const op = Math.min(1, lv * 2) * (0.82 + 0.18 * Math.sin(t * 23));
+  const my = r * 0.22, mw = r * (0.1 + 0.03 * Math.sin(t * 17) * op), mh = r * 0.17 * op;
+  const lip = f ? '#d84a6b' : '#b5605a';
+  if (op > 0.08){
+    x.fillStyle = '#4a1414'; x.beginPath(); x.moveTo(-mw, my); x.quadraticCurveTo(0, my - mh * 0.7, mw, my); x.quadraticCurveTo(0, my + mh * 1.3, -mw, my); x.fill();
+    x.save(); x.clip();
+    x.fillStyle = '#fafafa'; x.fillRect(-mw, my - mh, mw * 2, mh * 0.55);
+    x.fillStyle = '#e57373'; x.beginPath(); x.ellipse(0, my + mh * 0.75, mw * 0.65, mh * 0.45, 0, 0, Math.PI * 2); x.fill();
+    x.restore();
+    x.strokeStyle = lip; x.lineWidth = r * 0.022;
+    x.beginPath(); x.moveTo(-mw, my); x.quadraticCurveTo(0, my - mh * 0.7, mw, my); x.quadraticCurveTo(0, my + mh * 1.3, -mw, my); x.stroke();
+  } else {
+    x.fillStyle = lip;
+    x.beginPath(); x.moveTo(-r * 0.09, my); x.quadraticCurveTo(-r * 0.03, my - r * 0.025, 0, my - r * 0.012); x.quadraticCurveTo(r * 0.03, my - r * 0.025, r * 0.09, my);
+    x.quadraticCurveTo(0, my + r * 0.06, -r * 0.09, my); x.fill();
+    x.strokeStyle = 'rgba(80,20,20,0.6)'; x.lineWidth = r * 0.012; x.beginPath(); x.moveTo(-r * 0.085, my); x.quadraticCurveTo(0, my + r * 0.02, r * 0.085, my); x.stroke();
+  }
+  // headset with a boom mic (streamer look)
+  x.strokeStyle = '#212121'; x.lineWidth = r * 0.045; x.lineCap = 'round';
+  x.beginPath(); x.arc(0, -r * 0.08, r * 0.43, Math.PI * 1.08, Math.PI * 1.92); x.stroke();
+  x.fillStyle = '#212121'; x.beginPath(); x.ellipse(r * 0.38, -r * 0.03, r * 0.06, r * 0.1, 0, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#e53935'; x.beginPath(); x.ellipse(r * 0.4, -r * 0.03, r * 0.025, r * 0.05, 0, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = '#303030'; x.lineWidth = r * 0.022;
+  x.beginPath(); x.moveTo(r * 0.38, r * 0.04); x.quadraticCurveTo(r * 0.32, r * 0.24, r * 0.13, r * 0.25); x.stroke();
+  x.fillStyle = '#111'; x.beginPath(); x.ellipse(r * 0.11, r * 0.25, r * 0.035, r * 0.028, 0, 0, Math.PI * 2); x.fill();
+  x.restore();   // clip
   x.restore();
 }
 
