@@ -33,6 +33,15 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     const url = new URL(req.url);
+
+    // /imdbinfo/tt1234567 → {title, year, plot, genres, directors, stars, rating} from IMDb
+    if (url.pathname.startsWith('/imdbinfo/')) {
+      const id = (url.pathname.split('/')[2] || '').match(/^tt\d{5,10}$/)?.[0];
+      if (!id) return new Response('{"error":"bad id"}', { status: 400, headers: { ...cors, 'Content-Type': 'application/json' } });
+      const info = await imdbInfo(id).catch(e => ({ error: String(e.message || e) }));
+      return new Response(JSON.stringify(info), { status: info.error ? 502 : 200,
+        headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } });
+    }
     const [, service, ...rest] = url.pathname.split('/');
     let target, headers = new Headers();
     headers.set('Accept', req.headers.get('Accept') || '*/*');
@@ -121,3 +130,37 @@ export default {
     return new Response(upstream.body, { status: upstream.status, headers: out });
   },
 };
+
+
+// IMDb title info: GraphQL first, the title page's JSON-LD as a fallback
+async function imdbInfo(id) {
+  const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
+  try {
+    const q = `query { title(id: "${id}") { titleText { text } releaseYear { year } plot { plotText { plainText } }
+      genres { genres { text } } ratingsSummary { aggregateRating voteCount }
+      directors: credits(first: 3, filter: { categories: ["director"] }) { edges { node { name { nameText { text } } } } }
+      cast: credits(first: 6, filter: { categories: ["actor", "actress"] }) { edges { node { name { nameText { text } } } } } } }`;
+    const r = await fetch('https://caching.graphql.imdb.com/', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': UA, 'x-imdb-client-name': 'imdb-web-next-localized', 'Accept-Language': 'en-US' },
+      body: JSON.stringify({ query: q }) });
+    const j = await r.json();
+    const t = j?.data?.title;
+    if (t && t.titleText) {
+      const names = c => (c?.edges || []).map(e => e?.node?.name?.nameText?.text).filter(Boolean);
+      return { id, source: 'graphql', title: t.titleText.text, year: t.releaseYear?.year || '',
+        plot: t.plot?.plotText?.plainText || '', genres: (t.genres?.genres || []).map(g => g.text),
+        rating: t.ratingsSummary?.aggregateRating || '', votes: t.ratingsSummary?.voteCount || '',
+        directors: names(t.directors), stars: names(t.cast) };
+    }
+  } catch (e) {}
+  const r = await fetch(`https://www.imdb.com/title/${id}/`, { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', 'Accept': 'text/html' } });
+  const html = await r.text();
+  const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  if (!m) throw new Error('IMDb info not found (HTTP ' + r.status + ')');
+  const d = JSON.parse(m[1]);
+  const list = x => (Array.isArray(x) ? x : x ? [x] : []).map(p => p.name).filter(Boolean);
+  const dec = t => (t || '').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, '&');
+  return { id, source: 'page', title: dec(d.name), year: (d.datePublished || '').slice(0, 4), plot: dec(d.description),
+    genres: Array.isArray(d.genre) ? d.genre : d.genre ? [d.genre] : [], rating: d.aggregateRating?.ratingValue || '',
+    votes: d.aggregateRating?.ratingCount || '', directors: list(d.director), stars: list(d.actor) };
+}
