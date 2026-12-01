@@ -605,7 +605,7 @@ function buildReviewPrompt(subText, forChat){
 ## ရုပ်ရှင်
 - နာမည်: ${title}${year ? `\n- ခုနှစ်: ${year}` : ''}${imdb ? `\n- IMDB: ${imdb}` : ''}
 ${info ? `- အချက်အလက် (ဒါကို အမှန်အဖြစ် ယူပါ):\n${info}` : '- အချက်အလက်: (မပေးထားဘူး)'}
-
+${/IMDb overview:/.test(info) ? '- **IMDb overview ကို သေချာဖတ်ပါ** — ဇာတ်လမ်းရဲ့ အဓိက idea နဲ့ ဇာတ်ကောင်ကို မှန်မှန်ကန်ကန် နားလည်ဖို့၊ hook နဲ့ premise ရေးဖို့ သုံးပါ။ Overview ကို စာလုံးအတိုင်း ဘာသာပြန် မကူးပါနဲ့။ Subtitle နဲ့ မကိုက်ရင် subtitle ကို အမှန်ယူပါ။\n' : ''}
 ## Script ပုံစံ (ဒီအစဉ်အတိုင်း)
 1. ${hook ? 'အစမှာ "ခေါင်းစဉ်:" ဆိုပြီး ဆွဲဆောင်တဲ့ ဗီဒီယိုခေါင်းစဉ် တစ်ကြောင်း၊ ပြီးရင် ' : ''}ပထမ ၃ စက္ကန့်အတွင်း ဖမ်းစားမယ့် hook — ထူးဆန်းတဲ့ premise ဒါမှမဟုတ် မေးခွန်း စာကြောင်း ၁–၂ ကြောင်း။
 2. Premise — ဇာတ်လမ်းစတင်တဲ့ အဓိက ဖြစ်ရပ် (ဇာတ်ကောင်က ဘယ်သူလဲ၊ ဘာဖြစ်သွားလဲ၊ ဘာလုပ်ဖို့ ဆုံးဖြတ်လိုက်လဲ) ကိုပဲ **စာကြောင်း ၃–၄ ကြောင်း** နဲ့ ပြောပါ။ တရားရုံး၊ ပိုက်ဆံ၊ ဆေးရုံ၊ ဘေးဇာတ်ကောင်တွေလို ဘေးအသေးစိတ် မထည့်ပါနဲ့။
@@ -670,6 +670,7 @@ function buildPrompt(subText, forChat = false){
   const hook = $('hook').checked;
   const extra = $('extra').value.trim();
   const outro = $('outro').value.trim();
+  const info = $('movieInfo').value.trim();
 
   return `မင်းဟာ TikTok / YouTube / Facebook မှာ နိုင်ငံခြားရုပ်ရှင်တွေကို မြန်မာလို ဇာတ်လမ်းပြန်ပြောပြတဲ့ (movie recap) နာမည်ကြီး content creator တစ်ယောက်ဖြစ်တယ်။
 
@@ -678,7 +679,7 @@ function buildPrompt(subText, forChat = false){
 
 ## ရုပ်ရှင်
 - နာမည်: ${title}${year ? `\n- ခုနှစ်: ${year}` : ''}${imdb ? `\n- IMDB: ${imdb}` : ''}
-
+${info ? `- အချက်အလက် (IMDb):\n${info}\n` : ''}${/IMDb overview:/.test(info) ? '- **IMDb overview ကို အရင်ဖတ်ပါ** — ဇာတ်လမ်း တစ်ခုလုံးရဲ့ အဓိကနဲ့ ဇာတ်ကောင်တွေကို နားလည်ပြီးမှ subtitle ကို ဖတ်ပါ။ Overview ကို ဘာသာပြန် မကူးပါနဲ့။ Subtitle နဲ့ မကိုက်ရင် subtitle ကို အမှန်ယူပါ။\n' : ''}
 ## Script အရှည်
 - ${len.label} — ${len.words}
 - **${len.paras}** — ဒီထက် မပိုပါစေနဲ့
@@ -985,6 +986,32 @@ function fillMovieInfo(m){
   if (!lines.length) return;
   box.value = lines.join('\n') + '\nDirector: ';
   box.dataset.auto = '1';
+  if (m.id) loadImdbInfo(m.id);
+}
+// IMDb overview etc. through the worker (/imdbinfo/<id>)
+async function loadImdbInfo(id){
+  if (!proxy() || !/^tt\d+$/.test(id)) return;
+  $('infoHint').textContent = 'IMDb ကနေ ဇာတ်လမ်းအကျဉ်း၊ ဒါရိုက်တာ၊ သရုပ်ဆောင် ယူနေတယ်…';
+  try{
+    const r = await fetch(`${proxy()}/imdbinfo/${id}`);
+    const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || r.status);
+    const box = $('movieInfo');
+    if (box.value.trim() && box.dataset.auto !== '1') return;    // the user has written their own
+    const lines = [];
+    if (d.plot) lines.push(`IMDb overview: ${d.plot}`);
+    if (d.genres?.length) lines.push(`Genres: ${d.genres.join(', ')}`);
+    if (d.rating) lines.push(`IMDb rating: ${d.rating}/10${d.votes ? ` (${Number(d.votes).toLocaleString('en')} votes)` : ''}`);
+    if (d.directors?.length) lines.push(`Director: ${d.directors.join(', ')}`);
+    if (d.stars?.length) lines.push(`Stars: ${d.stars.join(', ')}`);
+    lines.push(`IMDb: ${id}`);
+    box.value = lines.join('\n'); box.dataset.auto = '1';
+    if (!$('imdb').value && d.rating) $('imdb').value = d.rating;
+    if (!$('year').value && d.year) $('year').value = d.year;
+    $('infoHint').textContent = '✓ IMDb ကနေ ယူထားတယ် — script ရေးတဲ့အခါ AI က ဒီ overview ကိုပါ ဖတ်မယ်။ ပြင်ချင်ရင် ပြင်လို့ရတယ်။';
+  }catch(e){
+    $('infoHint').textContent = 'IMDb အချက်အလက် မရပါ (' + e.message + ') — သိတာ ကိုယ်တိုင် ရေးထည့်လို့ရတယ်။';
+  }
 }
 async function lookupMovieInfo(){
   const title = $('title').value.trim(), year = $('year').value.trim();
@@ -1322,7 +1349,7 @@ Copyright-safe rules:
 - No real people and no actor likeness: show anonymous fictional characters only.
 - No actor, character, studio, brand or logo names in the image.
 
-Make it gripping: pick the single most striking, curiosity-provoking moment or idea of the story (the hook) as the clear focal point; do not reveal the ending.
+Make it gripping: pick the single most striking, curiosity-provoking moment or idea of the story (the hook) as the clear focal point; do not reveal the ending.${(() => { const o = ($('movieInfo').value.match(/IMDb overview:\s*(.+)/) || [])[1]; return o ? `\nIMDb overview (use it to understand the story): ${o}` : ''; })()}
 Style: photorealistic cinematic digital art, sharp details, dramatic lighting, shallow depth of field, strong contrast that reads well on a phone.
 Composition: leave clear empty space at the top for the title; keep the ${corner} corner completely empty (a small QR code will be placed there).
 ${tl ? tl.replace(/^- Text: /, 'Text: ') + '.\nNo other text, no logos, no watermarks.' : 'No text, no logos, no watermarks.'}
@@ -1407,7 +1434,7 @@ Hard rules (copyright safety):
 - No actor, character, franchise, studio, brand or logo names anywhere in the prompt.
 - The only text allowed in the image is the Text line below (if there is one); no other text.
 
-Make it gripping: pick the single most striking, curiosity-provoking visual moment or idea from the story (the hook), and make it the clear focal point. Do not reveal the ending.
+Make it gripping: pick the single most striking, curiosity-provoking visual moment or idea from the story (the hook), and make it the clear focal point. Do not reveal the ending.${(() => { const o = ($('movieInfo').value.match(/IMDb overview:\s*(.+)/) || [])[1]; return o ? `\nIMDb overview (use it to understand the story): ${o}` : ''; })()}
 
 Output ONLY the prompt, in exactly this format and nothing else:
 ${THUMB_FIRST(ratio)}
