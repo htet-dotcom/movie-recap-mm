@@ -184,6 +184,11 @@
   .cp{min-height:34px;padding:4px 12px;font-size:.82rem}
   .cappreview{margin-top:12px;padding:12px 14px;border-radius:10px;font-weight:700;font-size:1.05rem;line-height:1.7;text-align:center;background:linear-gradient(135deg,#3a2a28,#14100f)}
   .cappreview .n{display:inline-block;transform:scale(1.08)}
+  .prevwrap{position:relative;margin:8px auto 0;max-width:300px;border-radius:14px;overflow:hidden;background:#000;box-shadow:var(--md-elev1)}
+  #vPrev{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+  #vPrevEmpty{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:.85rem;text-align:center;padding:12px}
+  .avcolors>div{flex:1 1 56px}
+  .avcolors label{font-size:.72rem;margin:6px 0 4px}
   .speedbox{background:var(--md-surface-c);border-radius:12px;padding:4px 14px 12px;margin-top:10px}
   input[type=range].slider{-webkit-appearance:none;appearance:none;width:100%;height:4px;padding:0;border:0;border-radius:2px;background:var(--md-surface-highest);accent-color:var(--md-primary);box-shadow:none}
   input[type=range].slider::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--md-primary);border:0;cursor:pointer}
@@ -480,13 +485,23 @@
 
     <label>🖼️ ပုံ</label>
     <div class="chips">
-      <label class="chip"><input type="radio" name="vImgSrc" value="wm" checked><span>Thumbnail tab က QR ကပ်ထားတဲ့ပုံ</span></label>
+      <label class="chip"><input type="radio" name="vImgSrc" value="wm" checked><span>Thumbnail tab ကပုံ</span></label>
       <label class="chip"><input type="radio" name="vImgSrc" value="file"><span>ပုံအသစ် ရွေးမယ်</span></label>
     </div>
     <div class="drop" id="vImgDrop" hidden>🖼️ ပုံကို ဒီမှာ နှိပ်ပြီးရွေး
       <input type="file" id="vImg" accept="image/*" hidden>
     </div>
     <div class="stat" id="vImgStat"></div>
+
+    <label>👁️ Video preview — Avatar၊ စာတန်း၊ QR ကို လက်နဲ့ ဆွဲပြီး ကြိုက်တဲ့နေရာ ရွှေ့ပါ</label>
+    <div class="prevwrap"><canvas id="vPrev" width="540" height="960"></canvas><div id="vPrevEmpty">ပုံ ရွေးရင် preview ပေါ်မယ်</div></div>
+    <div class="btns" style="justify-content:center">
+      <button type="button" class="ghost cp" id="layoutReset">↺ နေရာတွေ မူလပြန်ထား</button>
+    </div>
+    <label class="check"><input type="checkbox" id="vQr" checked> 🔳 QR code ထည့်မယ် (Thumbnail tab က QR)</label>
+    <select id="vQrSize" style="margin-top:6px">
+      <option value="0.11">QR အရွယ်: သေး</option><option value="0.14" selected>QR အရွယ်: အလယ်</option><option value="0.18">QR အရွယ်: ကြီး</option>
+    </select>
 
     <label>Video အရွယ်</label>
     <select id="vSize">
@@ -536,6 +551,17 @@
           <select id="avPos"><option value="br">ညာဘက်အောက်</option><option value="bl">ဘယ်ဘက်အောက်</option><option value="tr">ညာဘက်အပေါ်</option><option value="tl">ဘယ်ဘက်အပေါ်</option></select></div>
         <div><label>အရွယ်</label>
           <select id="avSize"><option value="0.15">သေး</option><option value="0.2" selected>အလယ်</option><option value="0.26">ကြီး</option></select></div>
+      </div>
+      <div id="avColorBox">
+        <label>🎨 Avatar အရောင်</label>
+        <div class="row avcolors">
+          <div><label>အရေပြား</label><input type="color" id="avSkin"></div>
+          <div><label>ဆံပင်</label><input type="color" id="avHair"></div>
+          <div><label>အဝတ်</label><input type="color" id="avOutfit"></div>
+          <div><label>နောက်ခံ</label><input type="color" id="avBg"></div>
+          <div><label>ဘောင်</label><input type="color" id="avRing"></div>
+        </div>
+        <div class="btns"><button type="button" class="ghost cp" id="avColorReset">↺ မူလအရောင်</button></div>
       </div>
       <div id="avPhotoBox" hidden>
         <label>ကိုယ်ပိုင်ပုံ (ကိုယ့်မျက်နှာ / logo)</label>
@@ -1667,15 +1693,19 @@ loadQr();
 let vAudioFile = null, vImgEl = null, vRec = null, vBlob = null, vUrl = '', vWords = null;
 const vChosenSrc = () => document.querySelector('input[name=vImgSrc]:checked').value;
 function vImageReady(){
-  if (vChosenSrc() === 'wm') return !$('wmCanvas').hidden ? $('wmCanvas') : null;
+  if (vChosenSrc() === 'wm'){
+    if (!wmBase) return null;
+    return $('vQr').checked ? wmBase : $('wmCanvas');     // the QR is drawn as a movable layer in the video
+  }
   return vImgEl;
 }
 function vRefresh(){
   try{ markTabs(); }catch(e){}
+  try{ rebuildPreview(); }catch(e){}
   const img = vImageReady();
   $('vImgDrop').hidden = vChosenSrc() !== 'file';
   $('vImgStat').textContent = img ? `✓ ပုံ ${img.width || img.naturalWidth}×${img.height || img.naturalHeight}`
-    : (vChosenSrc() === 'wm' ? 'Thumbnail tab မှာ Gemini ပုံကို QR ကပ်ပြီးမှ ရမယ် (ဒါမှမဟုတ် "ပုံအသစ် ရွေးမယ်")' : 'ပုံ ရွေးပါ');
+    : (vChosenSrc() === 'wm' ? 'Thumbnail tab မှာ Gemini ပုံကို ထည့်ပြီးမှ ရမယ် (ဒါမှမဟုတ် "ပုံအသစ် ရွေးမယ်")' : 'ပုံ ရွေးပါ');
   $('vMake').disabled = !(vAudioFile && img) || !!vRec;
 }
 document.querySelectorAll('input[name=vImgSrc]').forEach(r => r.onchange = vRefresh);
@@ -1964,17 +1994,32 @@ function captionTimeline(dur){
 }
 /* ---------- 🧑‍💼 talking cartoon presenter (original design): mouth follows the voice, blinks, nods ---------- */
 let avPhotoImg = null;
+const AV_DEFAULTS = {
+  m: {skin: '#e9b98f', hair: '#231a16', outfit: '#37474f', bg: '#2f5d7c', ring: '#e53935'},
+  f: {skin: '#f6cfb0', hair: '#3b2219', outfit: '#ec407a', bg: '#4a3a6b', ring: '#e53935'}
+};
+function shade(hex, amt){                                   // amt > 0 lighter, < 0 darker
+  const c = parseInt((hex || '#888888').slice(1), 16), tg = amt < 0 ? 0 : 255, k = Math.abs(amt);
+  const ch = v => Math.round(v + (tg - v) * k);
+  return `rgb(${ch(c >> 16)},${ch((c >> 8) & 255)},${ch(c & 255)})`;
+}
+function avColors(style){
+  const g = style === 'f' ? 'f' : 'm';
+  let saved = {}; try{ saved = JSON.parse(store.get('avc_' + g) || '{}'); }catch(e){}
+  return {...AV_DEFAULTS[g], ...saved};
+}
 function drawAvatar(x, cx, cy, r, lv, t, style){
   const f = style === 'f';
+  const C = avColors(style);
   x.save();
   x.translate(cx, cy);
   // ---- badge: soft shadow, gradient ring, studio backdrop with bokeh
   x.shadowColor = 'rgba(0,0,0,0.55)'; x.shadowBlur = r * 0.3; x.shadowOffsetY = r * 0.06;
-  const ring = x.createLinearGradient(-r, -r, r, r); ring.addColorStop(0, '#ff8a65'); ring.addColorStop(1, '#e53935');
+  const ring = x.createLinearGradient(-r, -r, r, r); ring.addColorStop(0, shade(C.ring, 0.35)); ring.addColorStop(1, C.ring);
   x.fillStyle = ring; x.beginPath(); x.arc(0, 0, r * 1.07, 0, Math.PI * 2); x.fill();
   x.shadowColor = 'transparent';
   const bg = x.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.1, 0, 0, r * 1.1);
-  bg.addColorStop(0, f ? '#4a3a6b' : '#2f5d7c'); bg.addColorStop(1, f ? '#1d1630' : '#0f2233');
+  bg.addColorStop(0, C.bg); bg.addColorStop(1, shade(C.bg, -0.62));
   x.fillStyle = bg; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill();
   x.save(); x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.clip();
   for (const [bx, by, br, a] of [[-0.62, -0.5, 0.16, 0.10], [0.66, -0.42, 0.11, 0.12], [-0.7, 0.2, 0.09, 0.08], [0.55, 0.05, 0.07, 0.1]]){
@@ -1985,13 +2030,13 @@ function drawAvatar(x, cx, cy, r, lv, t, style){
     x.drawImage(avPhotoImg, -iw * sc / 2, -ih * sc / 2 + Math.sin(t * 9) * lv * r * 0.04, iw * sc, ih * sc);
     x.restore(); x.restore(); return;
   }
-  const skin = f ? '#f6cfb0' : '#e9b98f', skinShade = f ? '#e3a987' : '#cf9670', skinLight = f ? '#ffe3cf' : '#f7d2b0';
-  const hairC = f ? '#3b2219' : '#231a16', hairHi = f ? '#7a4a36' : '#4d3a30';
+  const skin = C.skin, skinShade = shade(C.skin, -0.12), skinLight = shade(C.skin, 0.32);
+  const hairC = C.hair, hairHi = shade(C.hair, 0.3);
   const nod = Math.sin(t * 2.1) * 0.022 + lv * 0.035 * Math.sin(t * 7);
   // ---- body
   x.save();
   const body = x.createLinearGradient(0, r * 0.45, 0, r);
-  if (f){ body.addColorStop(0, '#ec407a'); body.addColorStop(1, '#ad1457'); } else { body.addColorStop(0, '#37474f'); body.addColorStop(1, '#1c262b'); }
+  body.addColorStop(0, C.outfit); body.addColorStop(1, shade(C.outfit, f ? -0.3 : -0.45));
   x.fillStyle = body;
   x.beginPath(); x.moveTo(-r * 0.95, r * 1.05); x.bezierCurveTo(-r * 0.85, r * 0.62, -r * 0.45, r * 0.5, 0, r * 0.5);
   x.bezierCurveTo(r * 0.45, r * 0.5, r * 0.85, r * 0.62, r * 0.95, r * 1.05); x.closePath(); x.fill();
@@ -2002,7 +2047,7 @@ function drawAvatar(x, cx, cy, r, lv, t, style){
   } else {
     x.fillStyle = '#f5f5f5'; x.beginPath(); x.moveTo(-r * 0.2, r * 0.5); x.lineTo(0, r * 0.85); x.lineTo(r * 0.2, r * 0.5); x.fill();  // shirt
     x.fillStyle = '#b71c1c'; x.beginPath(); x.moveTo(-r * 0.04, r * 0.56); x.lineTo(r * 0.04, r * 0.56); x.lineTo(r * 0.06, r * 0.9); x.lineTo(0, r * 0.98); x.lineTo(-r * 0.06, r * 0.9); x.fill();  // tie
-    x.fillStyle = '#263238';                                                                                        // lapels
+    x.fillStyle = shade(C.outfit, -0.25);                                                                           // lapels
     x.beginPath(); x.moveTo(-r * 0.22, r * 0.5); x.lineTo(-r * 0.06, r * 0.86); x.lineTo(-r * 0.36, r * 0.62); x.fill();
     x.beginPath(); x.moveTo(r * 0.22, r * 0.5); x.lineTo(r * 0.06, r * 0.86); x.lineTo(r * 0.36, r * 0.62); x.fill();
   }
@@ -2116,15 +2161,20 @@ function drawAvatar(x, cx, cy, r, lv, t, style){
   x.restore();
 }
 
-// where the avatar goes: the chosen corner; bottom corners sit just above the caption box so nothing covers it
+// layer positions dragged in the preview, as fractions of the video (null = default spot)
+let vLayout = (() => { try{ return JSON.parse(store.get('vlayout_v1') || 'null') || {}; }catch(e){ return {}; } })();
+const saveLayout = () => store.set('vlayout_v1', JSON.stringify(vLayout));
+const capDefaultY = (W, H) => H > W ? 0.78 : 0.82;
+// where the avatar goes: a dragged spot, else the chosen corner (bottom corners sit just above the caption box)
 function avatarSpot(W, H, hasCaps){
+  if (vLayout.av) return [vLayout.av.x * W, vLayout.av.y * H, Math.min(W, H) * +$('avSize').value];
   const pos = ({r: 'br', l: 'bl'})[$('avPos').value] || $('avPos').value;
   const ar = Math.min(W, H) * +$('avSize').value, pad = Math.min(W, H) * 0.04 + ar * 1.07;
   const acx = pos[1] === 'r' ? W - pad : pad;
   let acy;
   if (pos[0] === 't') acy = H * 0.03 + ar * 1.07 + 8;                      // below the progress line
   else {
-    const capFont = Math.round(Math.min(W, H) * 0.045), capTop = H * (H > W ? 0.78 : 0.82) - (3 * capFont * 1.75 + capFont * 0.8) / 2;
+    const capFont = Math.round(Math.min(W, H) * 0.045), capTop = H * (vLayout.cap ? vLayout.cap.y : capDefaultY(W, H)) - (3 * capFont * 1.75 + capFont * 0.8) / 2;
     acy = (hasCaps ? capTop - 20 : H - Math.min(W, H) * 0.04) - ar * 1.07;
   }
   return [acx, acy, ar];
@@ -2159,7 +2209,13 @@ function makeScene(img, W, H, audio, dur){
     return lines.slice(0, 3);
   };
   const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+  const hit = {};
+  const capCenter = (bw, bh) => {
+    const cx0 = vLayout.cap ? vLayout.cap.x * W : W / 2, cy0 = (vLayout.cap ? vLayout.cap.y : capDefaultY(W, H)) * H;
+    return [Math.min(W - bw / 2 - 6, Math.max(bw / 2 + 6, cx0)), Math.min(H - bh / 2 - 6, Math.max(bh / 2 + 6, cy0))];
+  };
   const draw = t => {
+    hit.cap = hit.av = hit.qr = null;
     const lv = level(t);
     x.globalAlpha = 1; x.filter = 'none';
     x.drawImage(bg, 0, 0);
@@ -2206,12 +2262,13 @@ function makeScene(img, W, H, audio, dur){
       }
       const widths = lines.map(l => l.reduce((n, w, i) => n + w.ww + (i ? space : 0), 0));
       const boxW = Math.min(W * 0.94, Math.max(...widths) + capFont * 1.6), boxH = lines.length * lh + capFont * 0.8;
-      const cy = H * (H > W ? 0.78 : 0.82);
+      const [ccx, cy] = capCenter(boxW, boxH);
+      hit.cap = {x: ccx - boxW / 2, y: cy - boxH / 2, w: boxW, h: boxH};
       x.globalAlpha = Math.min(1, (t - cap.a) / 0.15 + 0.001);
       x.fillStyle = `rgba(0,0,0,${capBg})`;
-      x.beginPath(); x.roundRect ? x.roundRect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH, capFont * 0.5) : x.rect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH); x.fill();
+      x.beginPath(); x.roundRect ? x.roundRect(ccx - boxW / 2, cy - boxH / 2, boxW, boxH, capFont * 0.5) : x.rect(ccx - boxW / 2, cy - boxH / 2, boxW, boxH); x.fill();
       lines.forEach((l, li) => {
-        let lx = W / 2 - widths[li] / 2;
+        let lx = ccx - widths[li] / 2;
         const ly = cy - boxH / 2 + capFont * 0.4 + lh * (li + 0.5);
         for (const w of l){
           const now = t >= w.a && t < w.b + 0.05, done = t >= w.b + 0.05;
@@ -2232,19 +2289,30 @@ function makeScene(img, W, H, audio, dur){
       x.textAlign = 'center'; x.textBaseline = 'middle';
       const lines = wrap(cap.text, W * 0.84), lh = capFont * 1.75;
       const boxH = lines.length * lh + capFont * 0.8, boxW = Math.min(W * 0.92, Math.max(...lines.map(l => x.measureText(l).width)) + capFont * 1.6);
-      const cy = H * (H > W ? 0.78 : 0.82);
+      const [ccx, cy] = capCenter(boxW, boxH);
+      hit.cap = {x: ccx - boxW / 2, y: cy - boxH / 2, w: boxW, h: boxH};
       const k = Math.min(1, (t - cap.a) / 0.18);              // pop-in
       x.globalAlpha = k;
       x.fillStyle = `rgba(0,0,0,${capBg})`;
-      x.beginPath(); x.roundRect ? x.roundRect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH, capFont * 0.5) : x.rect(W / 2 - boxW / 2, cy - boxH / 2, boxW, boxH); x.fill();
+      x.beginPath(); x.roundRect ? x.roundRect(ccx - boxW / 2, cy - boxH / 2, boxW, boxH, capFont * 0.5) : x.rect(ccx - boxW / 2, cy - boxH / 2, boxW, boxH); x.fill();
       x.fillStyle = capDone;
-      lines.forEach((l, i) => x.fillText(l, W / 2, cy - boxH / 2 + capFont * 0.4 + lh * (i + 0.5)));
+      lines.forEach((l, i) => x.fillText(l, ccx, cy - boxH / 2 + capFont * 0.4 + lh * (i + 0.5)));
       x.globalAlpha = 1;
     }
     // talking avatar
     if ($('vAvatar').checked){
       const [acx, acy, ar] = avatarSpot(W, H, caps.length > 0);
       drawAvatar(x, acx, acy, ar, lv, t, $('avStyle').value);
+      hit.av = {x: acx - ar * 1.07, y: acy - ar * 1.07, w: ar * 2.14, h: ar * 2.14};
+    }
+    // QR code layer
+    if ($('vQr').checked && qrImg.naturalWidth){
+      const q = Math.max(80, Math.min(W, H) * +$('vQrSize').value), pad = q * 0.09, box = q + pad * 2;
+      const qx = (vLayout.qr ? vLayout.qr.x * W : W - box / 2 - Math.min(W, H) * 0.03) - box / 2;
+      const qy = (vLayout.qr ? vLayout.qr.y * H : H - box / 2 - Math.min(W, H) * 0.03) - box / 2;
+      x.fillStyle = '#fff'; x.beginPath(); x.roundRect ? x.roundRect(qx, qy, box, box, pad) : x.rect(qx, qy, box, box); x.fill();
+      x.drawImage(qrImg, qx + pad, qy + pad, q, q);
+      hit.qr = {x: qx, y: qy, w: box, h: box};
     }
     // progress line + fades
     x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(0, 0, W, 6);
@@ -2252,7 +2320,7 @@ function makeScene(img, W, H, audio, dur){
     const fade = Math.min(1, t / 0.6, (dur - t) / 0.6);
     if (fade < 1){ x.fillStyle = `rgba(0,0,0,${(1 - Math.max(0, fade)).toFixed(3)})`; x.fillRect(0, 0, W, H); }
   };
-  return {canvas: c, draw};
+  return {canvas: c, draw, hit};
 }
 
 let mp4MuxerLoading = null;
@@ -2408,7 +2476,7 @@ $('vSave').onclick = () => {
   document.body.appendChild(a); a.click(); a.remove();
 };
 if (store.get('opt_avPos') === 'r') store.set('opt_avPos', 'br'); if (store.get('opt_avPos') === 'l') store.set('opt_avPos', 'bl');
-['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize'].forEach(id => {
+['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize', 'vQr', 'vQrSize'].forEach(id => {
   const el = $(id), k = 'opt_' + id, v = store.get(k);
   if (v !== null) el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v);
   el.addEventListener('change', () => store.set(k, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value));
@@ -2430,6 +2498,89 @@ document.querySelectorAll('#capPresets .cp').forEach(b => b.onclick = () => {
   capPreview();
 });
 capPreview();
+
+/* ---------- 👁️ live preview: the real scene, animated; drag the avatar, captions and QR ---------- */
+const vp = {scene: null, dur: 12, audio: null, drag: null, sel: null, key: ''};
+function previewAudio(){
+  if (vp.audio) return vp.audio;
+  const sr = 22050, n = sr * 12, buf = new AudioBuffer({length: n, numberOfChannels: 1, sampleRate: sr}), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++){ const t = i / sr, talk = (Math.sin(t * 2.3) + Math.sin(t * 5.1)) > -0.4 ? 1 : 0; d[i] = talk * 0.3 * Math.sin(2 * Math.PI * 160 * t) * (0.6 + 0.4 * Math.sin(t * 9)); }
+  return vp.audio = buf;
+}
+function buildPreview(){
+  const img = vImageReady(), cv = $('vPrev');
+  $('vPrevEmpty').hidden = !!img;
+  if (!img){ vp.scene = null; cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); return; }
+  const [W, H] = videoSize(img), k = 960 / Math.max(W, H);
+  cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+  vp.dur = vWords && vWords.length ? Math.min(20, vWords[vWords.length - 1].b + 0.5) : 12;
+  vp.scene = makeScene(img, cv.width, cv.height, previewAudio(), vp.dur);
+}
+let vpT = null;
+const rebuildPreview = () => { clearTimeout(vpT); vpT = setTimeout(buildPreview, 120); };
+document.querySelector('[data-panel=video]').addEventListener('change', rebuildPreview);
+document.querySelector('[data-panel=video]').addEventListener('input', e => { if (e.target.type === 'color' || e.target.type === 'range') rebuildPreview(); });
+new MutationObserver(rebuildPreview).observe($('wmCanvas'), {attributes: true});
+(function previewLoop(){
+  const cv = $('vPrev'), x = cv.getContext('2d');
+  const tick = () => {
+    if (vp.scene && curTab === 'video' && !vRec){
+      const t = vp.drag ? vp.t : (performance.now() / 1000) % vp.dur; vp.t = t;
+      vp.scene.draw(Math.max(0.7, t));                         // skip the fade-in
+      x.drawImage(vp.scene.canvas, 0, 0);
+      for (const [k, label] of [['av', 'Avatar'], ['cap', 'စာတန်း'], ['qr', 'QR']]){
+        const h = vp.scene.hit[k]; if (!h) continue;
+        x.save(); x.setLineDash([8, 6]); x.lineWidth = 2;
+        x.strokeStyle = vp.sel === k ? '#ffeb3b' : 'rgba(255,255,255,0.75)'; x.strokeRect(h.x, h.y, h.w, h.h);
+        x.setLineDash([]); x.fillStyle = vp.sel === k ? '#ffeb3b' : 'rgba(0,0,0,0.6)'; x.font = '600 14px sans-serif';
+        const tw = x.measureText(label).width + 12; x.fillRect(h.x, Math.max(0, h.y - 20), tw, 20);
+        x.fillStyle = vp.sel === k ? '#000' : '#fff'; x.fillText(label, h.x + 6, Math.max(14, h.y - 6)); x.restore();
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();
+(function previewDrag(){
+  const cv = $('vPrev');
+  const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.addEventListener('pointerdown', e => {
+    if (!vp.scene) return;
+    const [px, py] = pt(e);
+    for (const k of ['qr', 'av', 'cap']){
+      const h = vp.scene.hit[k];
+      if (h && px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h){
+        vp.drag = {k, dx: px - (h.x + h.w / 2), dy: py - (h.y + h.h / 2)}; vp.sel = k;
+        cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; e.preventDefault(); return;
+      }
+    }
+    vp.sel = null;
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!vp.drag) return;
+    const [px, py] = pt(e), k = vp.drag.k;
+    const nx = Math.min(0.97, Math.max(0.03, (px - vp.drag.dx) / cv.width)), ny = Math.min(0.98, Math.max(0.02, (py - vp.drag.dy) / cv.height));
+    vLayout[k] = {x: +nx.toFixed(4), y: +ny.toFixed(4)};
+  });
+  const end = () => { if (vp.drag){ vp.drag = null; saveLayout(); cv.style.cursor = 'grab'; } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+})();
+$('layoutReset').onclick = () => { vLayout = {}; saveLayout(); vp.sel = null; };
+$('avPos').addEventListener('change', () => { delete vLayout.av; saveLayout(); });
+
+// avatar colours (kept separately for the male and female presenter)
+function loadAvColorInputs(){
+  const c = avColors($('avStyle').value);
+  $('avSkin').value = c.skin; $('avHair').value = c.hair; $('avOutfit').value = c.outfit; $('avBg').value = c.bg; $('avRing').value = c.ring;
+  $('avColorBox').hidden = $('avStyle').value === 'photo';
+}
+['avSkin', 'avHair', 'avOutfit', 'avBg', 'avRing'].forEach(id => $(id).addEventListener('input', () => {
+  const g = $('avStyle').value === 'f' ? 'f' : 'm';
+  store.set('avc_' + g, JSON.stringify({skin: $('avSkin').value, hair: $('avHair').value, outfit: $('avOutfit').value, bg: $('avBg').value, ring: $('avRing').value}));
+}));
+$('avColorReset').onclick = () => { try{ localStorage.removeItem('avc_' + ($('avStyle').value === 'f' ? 'f' : 'm')); }catch(e){} loadAvColorInputs(); rebuildPreview(); };
+$('avStyle').addEventListener('change', loadAvColorInputs);
+loadAvColorInputs();
 // avatar settings + a live little preview that "talks"
 function avUi(){ $('avatarBox').hidden = !$('vAvatar').checked; $('avPhotoBox').hidden = $('avStyle').value !== 'photo'; }
 ['vAvatar', 'avStyle'].forEach(id => $(id).addEventListener('change', avUi)); avUi();
