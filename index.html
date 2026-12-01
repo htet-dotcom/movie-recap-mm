@@ -523,6 +523,26 @@
     <small class="hint" id="capHint">Karaoke စာတန်းက 🎙️ ElevenLabs နဲ့ ထုတ်တဲ့ အသံမှာ ရတယ် (စာလုံးတိုင်းရဲ့ အချိန်ကို ElevenLabs က ပေးတယ်)။ ကိုယ်တိုင်ထည့်တဲ့ အသံဖိုင်ဆိုရင် စာကြောင်းလိုက် ပြမယ်။</small>
     <label class="check"><input type="checkbox" id="vBars" checked> 🔊 အသံလှိုင်း bars</label>
     <label class="check"><input type="checkbox" id="vPulse" checked> ✨ အသံနဲ့လိုက်ပြီး ပုံ လှုပ်ခါ / အလင်းပြောင်း</label>
+    <label class="check"><input type="checkbox" id="vAvatar" checked> 🧑‍💼 Avatar — ပါးစပ်လှုပ်ပြီး review ပြောနေတဲ့ ကာတွန်း</label>
+    <div id="avatarBox" class="speedbox">
+      <div class="row">
+        <div><label>Avatar</label>
+          <select id="avStyle">
+            <option value="m">ယောက်ျား</option>
+            <option value="f">မိန်းမ</option>
+            <option value="photo">ကိုယ်ပိုင်ပုံ (ပါးစပ် မလှုပ်ဘူး၊ အသံနဲ့ လှုပ်ခါ)</option>
+          </select></div>
+        <div><label>နေရာ</label>
+          <select id="avPos"><option value="r">ညာဘက်အောက်</option><option value="l">ဘယ်ဘက်အောက်</option></select></div>
+        <div><label>အရွယ်</label>
+          <select id="avSize"><option value="0.15">သေး</option><option value="0.2" selected>အလယ်</option><option value="0.26">ကြီး</option></select></div>
+      </div>
+      <div id="avPhotoBox" hidden>
+        <label>ကိုယ်ပိုင်ပုံ (ကိုယ့်မျက်နှာ / logo)</label>
+        <input type="file" id="avPhoto" accept="image/*">
+      </div>
+      <canvas id="avPreview" width="220" height="220" style="display:block;margin:12px auto 0;width:110px;height:110px"></canvas>
+    </div>
 
     <div class="btns">
       <button id="vMake" type="button" disabled>🎬 Video ထုတ်မယ်</button>
@@ -1942,6 +1962,76 @@ function captionTimeline(dur){
   for (const x of sents){ const d = dur * x.replace(/\s/g, '').length / total; out.push({a: t, b: t + d, text: x}); t += d; }
   return out;
 }
+/* ---------- 🧑‍💼 talking cartoon presenter (original design): mouth follows the voice, blinks, nods ---------- */
+let avPhotoImg = null;
+function drawAvatar(x, cx, cy, r, lv, t, style){
+  x.save();
+  x.translate(cx, cy);
+  // badge
+  x.shadowColor = 'rgba(0,0,0,0.5)'; x.shadowBlur = r * 0.25;
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, r * 1.06, 0, Math.PI * 2); x.fill();
+  x.shadowBlur = 0;
+  const g = x.createLinearGradient(0, -r, 0, r); g.addColorStop(0, '#3d5a80'); g.addColorStop(1, '#1d2d44');
+  x.fillStyle = g; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill();
+  x.save(); x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.clip();
+  if (style === 'photo' && avPhotoImg){
+    const k = 1 + lv * 0.06, iw = avPhotoImg.naturalWidth, ih = avPhotoImg.naturalHeight, s = (2 * r / Math.min(iw, ih)) * k;
+    x.drawImage(avPhotoImg, -iw * s / 2, -ih * s / 2 + Math.sin(t * 9) * lv * r * 0.04, iw * s, ih * s);
+    x.restore(); x.restore(); return;
+  }
+  const f = style === 'f';
+  const skin = '#f2c29b', skinDark = '#d9a07a', hair = f ? '#2b1b17' : '#1e1a19', shirt = f ? '#c2185b' : '#263238';
+  const nod = Math.sin(t * 2.1) * 0.025 + lv * 0.04 * Math.sin(t * 7);
+  // body
+  x.fillStyle = shirt; x.beginPath(); x.ellipse(0, r * 0.95, r * 0.78, r * 0.5, 0, Math.PI, 0); x.fill();
+  x.fillStyle = f ? '#f8bbd0' : '#eceff1'; x.beginPath(); x.moveTo(-r * 0.16, r * 0.47); x.lineTo(0, r * 0.66); x.lineTo(r * 0.16, r * 0.47); x.fill();
+  x.fillStyle = skinDark; x.fillRect(-r * 0.12, r * 0.3, r * 0.24, r * 0.2);
+  x.rotate(nod); x.translate(0, -r * 0.08 + lv * r * 0.015);
+  // hair behind (long hair)
+  if (f){                                             // long hair: falls behind the shoulders on both sides, not under the chin
+    x.fillStyle = hair; x.beginPath(); x.ellipse(0, -r * 0.08, r * 0.5, r * 0.52, 0, 0, Math.PI * 2); x.fill();
+    x.fillRect(-r * 0.5, -r * 0.08, r * 0.22, r * 0.62); x.fillRect(r * 0.28, -r * 0.08, r * 0.22, r * 0.62);
+  }
+  // ears + head
+  x.fillStyle = skin;
+  x.beginPath(); x.ellipse(-r * 0.4, 0, r * 0.08, r * 0.12, 0, 0, Math.PI * 2); x.ellipse(r * 0.4, 0, r * 0.08, r * 0.12, 0, 0, Math.PI * 2); x.fill();
+  x.beginPath(); x.ellipse(0, -r * 0.02, r * 0.4, r * 0.48, 0, 0, Math.PI * 2); x.fill();
+  // hair on top
+  x.fillStyle = hair; x.beginPath();
+  if (f){ x.ellipse(0, -r * 0.32, r * 0.43, r * 0.24, 0, Math.PI, 0); x.quadraticCurveTo(r * 0.1, -r * 0.3, -r * 0.43, -r * 0.2); }
+  else { x.ellipse(0, -r * 0.33, r * 0.42, r * 0.22, 0, Math.PI, 0); x.lineTo(r * 0.42, -r * 0.18); x.quadraticCurveTo(0, -r * 0.4, -r * 0.42, -r * 0.18); }
+  x.fill();
+  // eyebrows (lift when the voice gets loud)
+  const lift = lv * r * 0.04;
+  x.strokeStyle = hair; x.lineWidth = r * 0.045; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(-r * 0.24, -r * 0.17 - lift); x.lineTo(-r * 0.09, -r * 0.19 - lift); x.moveTo(r * 0.09, -r * 0.19 - lift); x.lineTo(r * 0.24, -r * 0.17 - lift); x.stroke();
+  // eyes with blinks
+  const bl = (t % 3.7) < 0.13 ? 0.12 : 1;
+  for (const ex of [-r * 0.16, r * 0.16]){
+    x.fillStyle = '#fff'; x.beginPath(); x.ellipse(ex, -r * 0.07, r * 0.075, r * 0.06 * bl, 0, 0, Math.PI * 2); x.fill();
+    if (bl > 0.5){ x.fillStyle = '#3e2723'; x.beginPath(); x.arc(ex + Math.sin(t * 0.7) * r * 0.012, -r * 0.065, r * 0.036, 0, Math.PI * 2); x.fill(); }
+  }
+  if (f){ x.fillStyle = 'rgba(233,30,99,0.18)'; x.beginPath(); x.arc(-r * 0.25, r * 0.1, r * 0.07, 0, Math.PI * 2); x.arc(r * 0.25, r * 0.1, r * 0.07, 0, Math.PI * 2); x.fill(); }
+  // nose
+  x.strokeStyle = skinDark; x.lineWidth = r * 0.025; x.beginPath(); x.moveTo(0, -r * 0.02); x.quadraticCurveTo(r * 0.05, r * 0.08, -r * 0.01, r * 0.1); x.stroke();
+  // mouth: open with the voice, the shape changes a little like vowels
+  const open = Math.min(1, lv * 1.8) * (0.75 + 0.25 * Math.sin(t * 23));
+  const mw = r * (0.13 + 0.05 * Math.sin(t * 17) * open), mh = r * 0.17 * open;
+  if (open > 0.08){
+    x.fillStyle = '#5d1a1a'; x.beginPath(); x.ellipse(0, r * 0.22, mw, mh, 0, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#fff'; x.fillRect(-mw * 0.7, r * 0.22 - mh, mw * 1.4, Math.min(mh * 0.35, r * 0.035));
+    x.fillStyle = '#e57373'; x.beginPath(); x.ellipse(0, r * 0.22 + mh * 0.55, mw * 0.6, mh * 0.35, 0, 0, Math.PI * 2); x.fill();
+  } else {
+    x.strokeStyle = '#8d3a3a'; x.lineWidth = r * 0.03; x.beginPath(); x.moveTo(-r * 0.1, r * 0.2); x.quadraticCurveTo(0, r * 0.27, r * 0.1, r * 0.2); x.stroke();
+  }
+  x.restore();
+  // small mic in front
+  x.rotate(0);
+  x.fillStyle = '#212121'; x.beginPath(); x.roundRect ? x.roundRect(r * 0.46, r * 0.35, r * 0.16, r * 0.26, r * 0.08) : x.rect(r * 0.46, r * 0.35, r * 0.16, r * 0.26); x.fill();
+  x.fillStyle = '#9e9e9e'; x.fillRect(r * 0.52, r * 0.6, r * 0.04, r * 0.3);
+  x.restore();
+}
+
 function makeScene(img, W, H, audio, dur){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -1993,7 +2083,7 @@ function makeScene(img, W, H, audio, dur){
     x.fillStyle = vignette; x.fillRect(0, 0, W, H);
     // audio bars
     if ($('vBars').checked){
-      const bw = W * 0.6 / bars, base = H * (caps.length ? 0.66 : 0.86), x0 = W * 0.2;
+      const bw = W * 0.6 / bars, base = H * (caps.length ? 0.66 : 0.86), x0 = $('vAvatar').checked ? ($('avPos').value === 'r' ? W * 0.06 : W * 0.34) : W * 0.2;
       for (let i = 0; i < bars; i++){
         const v = level(t - 0.15 + i * 0.012) * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.7 + t * 3)));
         barState[i] = Math.max(v, barState[i] * 0.85);
@@ -2051,6 +2141,12 @@ function makeScene(img, W, H, audio, dur){
       x.fillStyle = capDone;
       lines.forEach((l, i) => x.fillText(l, W / 2, cy - boxH / 2 + capFont * 0.4 + lh * (i + 0.5)));
       x.globalAlpha = 1;
+    }
+    // talking avatar
+    if ($('vAvatar').checked){
+      const ar = Math.min(W, H) * +$('avSize').value, right = $('avPos').value === 'r';
+      const acx = right ? W - ar * 1.25 : ar * 1.25, acy = H * (H > W ? 0.62 : 0.6);
+      drawAvatar(x, acx, acy, ar, lv, t, $('avStyle').value);
     }
     // progress line + fades
     x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(0, 0, W, 6);
@@ -2213,7 +2309,7 @@ $('vSave').onclick = () => {
   a.download = `${name}_recap.${vBlob.type === 'video/mp4' ? 'mp4' : 'webm'}`;
   document.body.appendChild(a); a.click(); a.remove();
 };
-['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg'].forEach(id => {
+['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize'].forEach(id => {
   const el = $(id), k = 'opt_' + id, v = store.get(k);
   if (v !== null) el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v);
   el.addEventListener('change', () => store.set(k, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value));
@@ -2235,6 +2331,26 @@ document.querySelectorAll('#capPresets .cp').forEach(b => b.onclick = () => {
   capPreview();
 });
 capPreview();
+// avatar settings + a live little preview that "talks"
+function avUi(){ $('avatarBox').hidden = !$('vAvatar').checked; $('avPhotoBox').hidden = $('avStyle').value !== 'photo'; }
+['vAvatar', 'avStyle'].forEach(id => $(id).addEventListener('change', avUi)); avUi();
+$('avPhoto').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { avPhotoImg = im; }; im.src = r.result; try{ store.set('av_photo', r.result); }catch(err){} };
+  r.readAsDataURL(f);
+};
+if (store.get('av_photo')){ const im = new Image(); im.onload = () => { avPhotoImg = im; }; im.src = store.get('av_photo'); }
+(function avAnim(){
+  const c = $('avPreview'), x = c.getContext('2d');
+  const tick = () => {
+    if (!$('avatarBox').hidden && $('tabs') && curTab === 'video'){
+      const t = performance.now() / 1000, lv = Math.max(0, Math.sin(t * 5) * 0.5 + Math.sin(t * 13) * 0.3 + 0.2);
+      x.clearRect(0, 0, c.width, c.height); drawAvatar(x, 110, 110, 95, lv, t, $('avStyle').value);
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();
 vRefresh();
 
 async function copyText(t){
