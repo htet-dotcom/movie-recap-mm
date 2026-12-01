@@ -533,7 +533,7 @@
             <option value="photo">ကိုယ်ပိုင်ပုံ (ပါးစပ် မလှုပ်ဘူး၊ အသံနဲ့ လှုပ်ခါ)</option>
           </select></div>
         <div><label>နေရာ</label>
-          <select id="avPos"><option value="r">ညာဘက်အောက်</option><option value="l">ဘယ်ဘက်အောက်</option></select></div>
+          <select id="avPos"><option value="br">ညာဘက်အောက်</option><option value="bl">ဘယ်ဘက်အောက်</option><option value="tr">ညာဘက်အပေါ်</option><option value="tl">ဘယ်ဘက်အပေါ်</option></select></div>
         <div><label>အရွယ်</label>
           <select id="avSize"><option value="0.15">သေး</option><option value="0.2" selected>အလယ်</option><option value="0.26">ကြီး</option></select></div>
       </div>
@@ -2116,6 +2116,20 @@ function drawAvatar(x, cx, cy, r, lv, t, style){
   x.restore();
 }
 
+// where the avatar goes: the chosen corner; bottom corners sit just above the caption box so nothing covers it
+function avatarSpot(W, H, hasCaps){
+  const pos = ({r: 'br', l: 'bl'})[$('avPos').value] || $('avPos').value;
+  const ar = Math.min(W, H) * +$('avSize').value, pad = Math.min(W, H) * 0.04 + ar * 1.07;
+  const acx = pos[1] === 'r' ? W - pad : pad;
+  let acy;
+  if (pos[0] === 't') acy = H * 0.03 + ar * 1.07 + 8;                      // below the progress line
+  else {
+    const capFont = Math.round(Math.min(W, H) * 0.045), capTop = H * (H > W ? 0.78 : 0.82) - (3 * capFont * 1.75 + capFont * 0.8) / 2;
+    acy = (hasCaps ? capTop - 20 : H - Math.min(W, H) * 0.04) - ar * 1.07;
+  }
+  return [acx, acy, ar];
+}
+
 function makeScene(img, W, H, audio, dur){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -2167,7 +2181,8 @@ function makeScene(img, W, H, audio, dur){
     x.fillStyle = vignette; x.fillRect(0, 0, W, H);
     // audio bars
     if ($('vBars').checked){
-      const bw = W * 0.6 / bars, base = H * (caps.length ? 0.66 : 0.86), x0 = $('vAvatar').checked ? ($('avPos').value === 'r' ? W * 0.06 : W * 0.34) : W * 0.2;
+      const avB = $('vAvatar').checked && (({r: 'br', l: 'bl'})[$('avPos').value] || $('avPos').value)[0] === 'b';
+      const bw = W * 0.6 / bars, base = H * (caps.length ? 0.66 : 0.86), x0 = avB ? (/r$/.test($('avPos').value) ? W * 0.06 : W * 0.34) : W * 0.2;
       for (let i = 0; i < bars; i++){
         const v = level(t - 0.15 + i * 0.012) * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.7 + t * 3)));
         barState[i] = Math.max(v, barState[i] * 0.85);
@@ -2228,8 +2243,7 @@ function makeScene(img, W, H, audio, dur){
     }
     // talking avatar
     if ($('vAvatar').checked){
-      const ar = Math.min(W, H) * +$('avSize').value, right = $('avPos').value === 'r';
-      const acx = right ? W - ar * 1.25 : ar * 1.25, acy = H * (H > W ? 0.62 : 0.6);
+      const [acx, acy, ar] = avatarSpot(W, H, caps.length > 0);
       drawAvatar(x, acx, acy, ar, lv, t, $('avStyle').value);
     }
     // progress line + fades
@@ -2393,6 +2407,7 @@ $('vSave').onclick = () => {
   a.download = `${name}_recap.${vBlob.type === 'video/mp4' ? 'mp4' : 'webm'}`;
   document.body.appendChild(a); a.click(); a.remove();
 };
+if (store.get('opt_avPos') === 'r') store.set('opt_avPos', 'br'); if (store.get('opt_avPos') === 'l') store.set('opt_avPos', 'bl');
 ['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize'].forEach(id => {
   const el = $(id), k = 'opt_' + id, v = store.get(k);
   if (v !== null) el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v);
