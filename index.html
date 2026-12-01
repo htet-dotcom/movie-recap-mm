@@ -180,6 +180,9 @@
   .qrrow img{width:64px;height:64px;background:#fff;border-radius:12px;padding:4px;flex:none}
   .qrrow button{min-height:36px;padding:6px 16px;font-size:.82rem;margin-top:4px}
   #ttsAudio{width:100%;margin-top:10px}
+  input[type=range].slider{-webkit-appearance:none;appearance:none;width:100%;height:4px;padding:0;border:0;border-radius:2px;background:var(--md-surface-highest);accent-color:var(--md-primary);box-shadow:none}
+  input[type=range].slider::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--md-primary);border:0;cursor:pointer}
+  input[type=range].slider::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--md-primary);border:0}
   #vOut{width:100%;max-height:70vh;border-radius:16px;margin-top:12px;background:#000}
   #wmCanvas{width:100%;border-radius:16px;margin-top:12px}
   textarea.keys{font-family:ui-monospace,monospace;font-size:.82rem;-webkit-text-security:disc}
@@ -447,6 +450,9 @@
       <option value="0.8" selected>တည်ငြိမ် — အကြံပြု</option>
       <option value="1">အတည်ငြိမ်ဆုံး (ထပ်ဖတ်တာ အနည်းဆုံး)</option>
     </select>
+    <label>အသံ အမြန်နှုန်း — <b id="ttsSpeedVal">1.00×</b></label>
+    <input type="range" id="ttsSpeed" min="0.7" max="1.3" step="0.05" value="1" class="slider">
+    <div class="ptext" style="display:flex;justify-content:space-between;font-size:.75rem;color:var(--md-on-surface-variant)"><span>🐢 နှေး 0.7×</span><span>ပုံမှန် 1×</span><span>မြန် 1.3× 🐇</span></div>
     <label class="check"><input type="checkbox" id="ttsSkipTitle" checked> "ခေါင်းစဉ်:" စာကြောင်းကို အသံမထုတ်ဘူး</label>
     <div class="btns"><button id="ttsMake" type="button">🎙️ Script ကို အသံထုတ်မယ်</button></div>
     <div id="ttsprog" class="prog" hidden>
@@ -1703,16 +1709,13 @@ $('ttsMake').onclick = async () => {
     if (redone) console.info(`TTS: ${redone} piece(s) re-spoken because they ran long`);
     ttsRedone = redone;
     if (got < 2000) throw new Error('အသံဖိုင် မထွက်ဘူး');
-    ttsBlob = new Blob(chunks, {type: 'audio/mpeg'});
-    if (ttsUrl) URL.revokeObjectURL(ttsUrl);
-    ttsUrl = URL.createObjectURL(ttsBlob);
-    $('ttsAudio').src = ttsUrl; $('ttsAudio').hidden = false; $('ttsSaveBox').hidden = false;
-    const name = ($('title').value.trim() || 'movie').replace(/[\\/:*?"<>|]+/g, ' ') + '_voice.mp3';
-    useAudioForVideo(new File([ttsBlob], name, {type: 'audio/mpeg'}));
+    ttsRaw = new Blob(chunks, {type: 'audio/mpeg'});
+    ttsRawBuf = null;
+    await applyTtsSpeed();
     clearInterval(timer);
     $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
     $('ttsprogEta').textContent = `ပြီးပြီ · ${fmtDur((performance.now() - t0) / 1000)} ကြာတယ်`; box.classList.add('done');
-    $('ttsStatus').textContent = `✓ ${(ttsBlob.size / 1048576).toFixed(1)} MB${ttsRedone ? ` · ထပ်ဖတ်/ပြန်စတဲ့ အပိုင်း ${ttsRedone} ခု ပြန်ထုတ်ထားတယ်` : ''} — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
+    $('ttsStatus').textContent = `✓ ${(ttsBlob.size / 1048576).toFixed(1)} MB · ${(+$('ttsSpeed').value).toFixed(2)}×${ttsRedone ? ` · ထပ်ဖတ်/ပြန်စတဲ့ အပိုင်း ${ttsRedone} ခု ပြန်ထုတ်ထားတယ်` : ''} — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
   }catch(e){
     clearInterval(timer); $('ttsprogEta').textContent = 'မရပါ';
     $('ttsStatus').textContent = 'အသံမထုတ်နိုင်ပါ: ' + e.message;
@@ -1721,9 +1724,86 @@ $('ttsMake').onclick = async () => {
 $('ttsSave').onclick = () => {
   if (!ttsBlob) return;
   const a = document.createElement('a'); a.href = ttsUrl;
-  a.download = ($('title').value.trim() || 'movie').replace(/[\\/:*?"<>|]+/g, ' ') + '_voice.mp3';
+  a.download = ($('title').value.trim() || 'movie').replace(/[\\/:*?"<>|]+/g, ' ') + '_voice.' + (ttsBlob.type === 'audio/wav' ? 'wav' : 'mp3');
   document.body.appendChild(a); a.click(); a.remove();
 };
+
+/* ---------- voice speed: Eleven v4 ignores its speed setting, so the app time-stretches the audio
+   (WSOLA — same pitch, different pace). Changing the slider later re-applies it without new credits. ---------- */
+let ttsRaw = null, ttsRawBuf = null;
+function timeStretch(buf, speed){
+  if (Math.abs(speed - 1) < 0.01) return buf;
+  const sr = buf.sampleRate, ch = buf.numberOfChannels, len = buf.length;
+  const N = Math.round(sr * 0.04) & ~1, Hs = N / 2, Ha = Hs * speed, tol = Math.round(sr * 0.012);
+  const data = [...Array(ch)].map((_, c) => buf.getChannelData(c));
+  const mono = ch === 1 ? data[0] : data[0].map((v, i) => (v + data[1][i]) / 2);
+  const win = new Float32Array(N).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+  const outLen = Math.ceil(len / speed) + N;
+  const out = [...Array(ch)].map(() => new Float32Array(outLen)), norm = new Float32Array(outLen);
+  let prev = 0, op = 0;
+  for (let k = 0; ; k++){
+    const target = Math.round(k * Ha);
+    if (target + N + tol >= len || op + N >= outLen) break;
+    let best = target;
+    if (k > 0){                                       // pick the offset that best continues the previous piece
+      const nat = prev + Hs; let bestC = -Infinity;
+      for (let d = -tol; d <= tol; d += 2){
+        const q = target + d; if (q < 0 || q + N >= len) continue;
+        let cc = 0; for (let i = 0; i < Hs; i += 4) cc += mono[nat + i] * mono[q + i];
+        if (cc > bestC){ bestC = cc; best = q; }
+      }
+    }
+    for (let c = 0; c < ch; c++){ const o = out[c], src = data[c]; for (let i = 0; i < N; i++) o[op + i] += src[best + i] * win[i]; }
+    for (let i = 0; i < N; i++) norm[op + i] += win[i];
+    prev = best; op += Hs;
+  }
+  const n = op + Hs;
+  const res = new AudioBuffer({length: n, numberOfChannels: ch, sampleRate: sr});
+  for (let c = 0; c < ch; c++){ const o = out[c]; for (let i = 0; i < n; i++) if (norm[i] > 1e-3) o[i] /= norm[i]; res.copyToChannel(o.subarray(0, n), c); }
+  return res;
+}
+function wavBlob(buf){
+  const ch = buf.numberOfChannels, n = buf.length, sr = buf.sampleRate, bytes = 44 + n * ch * 2;
+  const dv = new DataView(new ArrayBuffer(bytes)); let p = 0;
+  const str = t => { for (const c of t) dv.setUint8(p++, c.charCodeAt(0)); };
+  str('RIFF'); dv.setUint32(p, bytes - 8, true); p += 4; str('WAVE'); str('fmt ');
+  dv.setUint32(p, 16, true); p += 4; dv.setUint16(p, 1, true); p += 2; dv.setUint16(p, ch, true); p += 2;
+  dv.setUint32(p, sr, true); p += 4; dv.setUint32(p, sr * ch * 2, true); p += 4; dv.setUint16(p, ch * 2, true); p += 2; dv.setUint16(p, 16, true); p += 2;
+  str('data'); dv.setUint32(p, n * ch * 2, true); p += 4;
+  const d = [...Array(ch)].map((_, c) => buf.getChannelData(c));
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++){ const v = Math.max(-1, Math.min(1, d[c][i])); dv.setInt16(p, v < 0 ? v * 0x8000 : v * 0x7fff, true); p += 2; }
+  return new Blob([dv.buffer], {type: 'audio/wav'});
+}
+async function applyTtsSpeed(){
+  if (!ttsRaw) return;
+  const speed = +$('ttsSpeed').value;
+  const base = ($('title').value.trim() || 'movie').replace(/[\\/:*?"<>|]+/g, ' ') + '_voice';
+  if (Math.abs(speed - 1) < 0.01){
+    ttsBlob = ttsRaw;
+  } else {
+    if (!ttsRawBuf){ const ac = new (window.AudioContext || window.webkitAudioContext)(); ttsRawBuf = await ac.decodeAudioData(await ttsRaw.arrayBuffer()); ac.close(); }
+    ttsBlob = wavBlob(timeStretch(ttsRawBuf, speed));
+  }
+  if (ttsUrl) URL.revokeObjectURL(ttsUrl);
+  ttsUrl = URL.createObjectURL(ttsBlob);
+  $('ttsAudio').src = ttsUrl; $('ttsAudio').hidden = false; $('ttsSaveBox').hidden = false;
+  useAudioForVideo(new File([ttsBlob], base + (ttsBlob.type === 'audio/wav' ? '.wav' : '.mp3'), {type: ttsBlob.type}));
+}
+const showSpeed = () => { $('ttsSpeedVal').textContent = (+$('ttsSpeed').value).toFixed(2) + '×'; };
+if (store.get('tts_speed')) $('ttsSpeed').value = store.get('tts_speed');
+showSpeed();
+let speedT = null;
+$('ttsSpeed').addEventListener('input', showSpeed);
+$('ttsSpeed').addEventListener('change', () => {
+  store.set('tts_speed', $('ttsSpeed').value);
+  if (!ttsRaw) return;
+  clearTimeout(speedT);
+  speedT = setTimeout(async () => {
+    $('ttsStatus').textContent = 'အမြန်နှုန်း ပြန်ချိန်နေတယ်…';
+    try{ await applyTtsSpeed(); $('ttsStatus').textContent = `✓ အမြန်နှုန်း ${(+$('ttsSpeed').value).toFixed(2)}× — video အတွက်လည်း ပြောင်းပြီးပြီ`; }
+    catch(e){ $('ttsStatus').textContent = 'အမြန်နှုန်း မပြောင်းနိုင်ပါ: ' + e.message; }
+  }, 150);
+});
 loadTtsVoices();
 
 $('vImgDrop').onclick = () => $('vImg').click();
