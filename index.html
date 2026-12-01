@@ -1083,7 +1083,7 @@ function drawProgress(p){
     if (now > p.firstEst){                          // taking longer than usual: show how long it has been instead
       pct = 15 - 2 * Math.exp(-(now - p.firstEst) / 30);
       $('progBar').style.width = pct.toFixed(1) + '%'; $('progPct').textContent = Math.floor(pct) + '%';
-      $('progEta').textContent = `Gemini ဇာတ်လမ်း ဖတ်/စဉ်းစားနေတုန်း · ${fmtDur(now)} ကြာပြီ`;
+      $('progEta').textContent = `${p.model || 'AI'} ဇာတ်လမ်း ဖတ်/စဉ်းစားနေတုန်း · ${fmtDur(now)} ကြာပြီ`;
       return;
     }
   } else {
@@ -1095,7 +1095,7 @@ function drawProgress(p){
   }
   $('progBar').style.width = pct.toFixed(1) + '%';
   $('progPct').textContent = Math.floor(pct) + '%';
-  $('progEta').textContent = (p.tFirst ? 'ရေးနေတယ်' : 'ဇာတ်လမ်း ဖတ်နေတယ်') + ` · ~${fmtDur(left)} ကျန်`;
+  $('progEta').textContent = (p.model ? p.model + ' ' : '') + (p.tFirst ? 'ရေးနေတယ်' : 'ဇာတ်လမ်း ဖတ်နေတယ်') + ` · ~${fmtDur(left)} ကျန်`;
 }
 function endProgress(p, ok){
   clearInterval(p.timer); p.done = true;
@@ -1150,7 +1150,7 @@ $('go').onclick = async () => {
       setStatus(`${m} ${RETRY[code]} — နောက် model နဲ့ ပြန်ကြိုးစားနေတယ်…`);
     };
     for (const m of chain){
-      used = m;
+      used = m; prog.model = m;
       const ds = isDeepSeek(m);
       const routes = ds ? [null] : geminiRoutes(m);
       if (!routes.length){ failModel(m, 429, 'key အားလုံး ဒီနေ့ quota ကုန်'); continue; }
