@@ -499,9 +499,44 @@
       <button type="button" class="ghost cp" id="layoutReset">↺ နေရာတွေ မူလပြန်ထား</button>
     </div>
     <label class="check"><input type="checkbox" id="vQr" checked> 🔳 QR code ထည့်မယ် (Thumbnail tab က QR)</label>
-    <select id="vQrSize" style="margin-top:6px">
-      <option value="0.11">QR အရွယ်: သေး</option><option value="0.14" selected>QR အရွယ်: အလယ်</option><option value="0.18">QR အရွယ်: ကြီး</option>
-    </select>
+    <div id="qrBox" class="speedbox">
+      <label>အရွယ် — <b id="vQrSizeVal">14%</b></label>
+      <input type="range" id="vQrSize" min="0.08" max="0.3" step="0.01" value="0.14" class="slider">
+      <label>🎨 အရောင်</label>
+      <div class="chips" id="qrPresets">
+        <button type="button" class="ghost cp" data-q="#000000,#FFFFFF,#FFFFFF">⚪ မူလ</button>
+        <button type="button" class="ghost cp" data-q="#000000,#FFFFFF,#FFD54F">🟡 ဘောင်ဝါ</button>
+        <button type="button" class="ghost cp" data-q="#0D47A1,#FFFFFF,#40C4FF">🔵 အပြာ</button>
+        <button type="button" class="ghost cp" data-q="#B71C1C,#FFFFFF,#FF5252">🔴 အနီ</button>
+        <button type="button" class="ghost cp" data-q="#1B5E20,#F1F8E9,#69F0AE">🟢 အစိမ်း</button>
+        <button type="button" class="ghost cp" data-q="#4A148C,#FFFFFF,#FF00E5">🟣 Neon</button>
+      </div>
+      <div class="row">
+        <div><label>QR အစက်</label><input type="color" id="qrDark" value="#000000"></div>
+        <div><label>နောက်ခံ</label><input type="color" id="qrLight" value="#FFFFFF"></div>
+        <div><label>ဘောင်</label><input type="color" id="qrRing" value="#FFFFFF"></div>
+      </div>
+      <small class="hint" id="qrContrast" hidden>⚠️ QR အစက်နဲ့ နောက်ခံ အရောင်က သိပ်မကွာလို့ ဖုန်းက scan ဖတ်လို့ မရနိုင်ဘူး — အစက်ကို အရောင်ရင့်၊ နောက်ခံကို အဖျော့ ထားပါ။</small>
+      <label>ဘောင် အထူ — <b id="qrBorderVal">0</b></label>
+      <input type="range" id="qrBorder" min="0" max="12" step="1" value="0" class="slider">
+      <label>ထောင့် အဝိုင်း — <b id="qrRoundVal">50%</b></label>
+      <input type="range" id="qrRound" min="0" max="1" step="0.05" value="0.5" class="slider">
+      <label>အကြည် — <b id="qrAlphaVal">100%</b></label>
+      <input type="range" id="qrAlpha" min="0.4" max="1" step="0.05" value="1" class="slider">
+      <label>QR အောက်က စာ (မထည့်ချင်ရင် ဗလာထား)</label>
+      <div class="row">
+        <div style="flex:3"><input type="text" id="qrLabel" placeholder="ဥပမာ — Telegram Join ရန် Scan ဖတ်ပါ" maxlength="40"></div>
+        <div style="flex:1"><input type="color" id="qrLabelColor" value="#000000"></div>
+      </div>
+      <div class="row">
+        <div><label>Animation</label>
+          <select id="qrAnim"><option value="none">မလှုပ်</option><option value="pulse">ကြီးလိုက်သေးလိုက် (pulse)</option><option value="glow">ဘောင် အလင်းဖြာ (glow)</option><option value="bob">အပေါ်အောက် လှုပ်</option></select></div>
+        <div><label>ပေါ်မယ့်အချိန်</label>
+          <select id="qrWhen"><option value="all">တစ်ချိန်လုံး</option><option value="start">ပထမ ၁၅ စက္ကန့်</option><option value="end">နောက်ဆုံး ၁၅ စက္ကန့်</option><option value="both">အစ + အဆုံး ၁၀ စက္ကန့်စီ</option></select></div>
+      </div>
+      <small class="hint">နေရာရွှေ့ချင်ရင် အပေါ်က preview မှာ "QR" ဘောင်ကို ဆွဲပါ။ Preview မှာ အချိန်မရွေး အမြဲပြထားမယ်။</small>
+      <div class="btns"><button type="button" class="ghost cp" id="qrStyleReset">↺ QR မူလပြန်ထား</button></div>
+    </div>
 
     <label>Video အရွယ်</label>
     <select id="vSize">
@@ -2215,6 +2250,63 @@ function avatarSpot(W, H, hasCaps){
   return [acx, acy, ar];
 }
 
+// QR in the video: recoloured copy (near-black → dot colour, near-white → background; a logo in the middle keeps its colours)
+let qrTint = {key: '', c: null};
+function qrTinted(){
+  const dark = $('qrDark').value, light = $('qrLight').value, key = qrImg.src.length + qrImg.src.slice(-40) + dark + light;
+  if (qrTint.key === key) return qrTint.c;
+  if (dark.toUpperCase() === '#000000' && light.toUpperCase() === '#FFFFFF'){ qrTint = {key, c: qrImg}; return qrImg; }
+  const c = document.createElement('canvas'); c.width = qrImg.naturalWidth; c.height = qrImg.naturalHeight;
+  const g = c.getContext('2d'); g.drawImage(qrImg, 0, 0);
+  try{
+    const d = g.getImageData(0, 0, c.width, c.height), px = d.data, D = hexRgb(dark), L = hexRgb(light);
+    for (let i = 0; i < px.length; i += 4){
+      const r = px[i], gg = px[i + 1], b = px[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      if (mx - mn > 60) continue;                                    // coloured (logo) pixel
+      const u = Math.min(1, Math.max(0, ((r + gg + b) / 3 - 60) / 140)); // 0 = dark, 1 = light
+      px[i] = D[0] + (L[0] - D[0]) * u; px[i + 1] = D[1] + (L[1] - D[1]) * u; px[i + 2] = D[2] + (L[2] - D[2]) * u;
+    }
+    g.putImageData(d, 0, 0);
+  }catch(e){ qrTint = {key, c: qrImg}; return qrImg; }
+  qrTint = {key, c}; return c;
+}
+// fade in/out for the chosen "when" (0..1)
+function qrShowAlpha(t, dur){
+  const w = $('qrWhen').value, f = 0.5;
+  const win = (a, b) => Math.max(0, Math.min(1, (t - a) / f, (b - t) / f));
+  if (w === 'start') return win(-1, Math.min(15, dur));
+  if (w === 'end') return win(Math.max(0, dur - 15), dur + 1);
+  if (w === 'both') return Math.max(win(-1, Math.min(10, dur / 2)), win(Math.max(dur / 2, dur - 10), dur + 1));
+  return 1;
+}
+function drawQrLayer(x, W, H, t, a){
+  const q = Math.max(80, Math.min(W, H) * +$('vQrSize').value), pad = q * 0.09, bd = +$('qrBorder').value * q / 160;
+  const label = $('qrLabel').value.trim(), fs = Math.round(q * 0.11);
+  x.save();
+  x.font = `700 ${fs}px "Noto Sans Myanmar", "Padauk", sans-serif`;
+  const lw = label ? x.measureText(label).width : 0;
+  const bw = Math.max(q + pad * 2, lw + pad * 2), bh = q + pad * 2 + (label ? fs * 1.7 : 0);
+  let cx = vLayout.qr ? vLayout.qr.x * W : W - bw / 2 - Math.min(W, H) * 0.03 - bd;
+  let cy = vLayout.qr ? vLayout.qr.y * H : H - bh / 2 - Math.min(W, H) * 0.03 - bd;
+  cx = Math.min(W - bw / 2 - bd, Math.max(bw / 2 + bd, cx)); cy = Math.min(H - bh / 2 - bd, Math.max(bh / 2 + bd, cy));
+  const anim = $('qrAnim').value;
+  let sc = 1, oy = 0;
+  if (anim === 'pulse') sc = 1 + 0.045 * Math.sin(t * 4);
+  if (anim === 'bob') oy = Math.sin(t * 3) * q * 0.04;
+  x.globalAlpha = a * +$('qrAlpha').value;
+  x.translate(cx, cy + oy); x.scale(sc, sc);
+  const bx = -bw / 2, by = -bh / 2, rd = +$('qrRound').value, r = Math.min(bw, bh) * (rd <= 0.5 ? rd * 0.15 : 0.075 + (rd - 0.5) * 0.35);   // 50% = the old look
+  const shape = (inset) => { x.beginPath(); x.roundRect ? x.roundRect(bx - inset, by - inset, bw + inset * 2, bh + inset * 2, Math.max(0, r + inset)) : x.rect(bx - inset, by - inset, bw + inset * 2, bh + inset * 2); };
+  if (anim === 'glow'){ x.shadowColor = $('qrRing').value; x.shadowBlur = q * (0.12 + 0.1 * (0.5 + 0.5 * Math.sin(t * 4))); }
+  if (bd > 0){ x.fillStyle = $('qrRing').value; shape(bd); x.fill(); }
+  x.fillStyle = $('qrLight').value; shape(0); x.fill();
+  x.shadowBlur = 0;
+  x.drawImage(qrTinted(), bx + (bw - q) / 2, by + pad, q, q);
+  if (label){ x.fillStyle = $('qrLabelColor').value; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, 0, by + pad + q + fs * 0.95); }
+  x.restore();
+  return {x: cx - bw / 2 - bd, y: cy - bh / 2 - bd, w: bw + bd * 2, h: bh + bd * 2};
+}
+
 // waveform settings → its box in the video: centre, size, bar count (a dragged spot, else above the captions)
 function waveBox(W, H, hasCaps){
   const st = $('wvStyle').value, n = Math.round(+$('wvCount').value) || 36;
@@ -2274,7 +2366,7 @@ function drawWave(x, b, vals, st){
   x.restore();
 }
 
-function makeScene(img, W, H, audio, dur){
+function makeScene(img, W, H, audio, dur, preview){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
@@ -2399,12 +2491,8 @@ function makeScene(img, W, H, audio, dur){
     }
     // QR code layer
     if ($('vQr').checked && qrImg.naturalWidth){
-      const q = Math.max(80, Math.min(W, H) * +$('vQrSize').value), pad = q * 0.09, box = q + pad * 2;
-      const qx = (vLayout.qr ? vLayout.qr.x * W : W - box / 2 - Math.min(W, H) * 0.03) - box / 2;
-      const qy = (vLayout.qr ? vLayout.qr.y * H : H - box / 2 - Math.min(W, H) * 0.03) - box / 2;
-      x.fillStyle = '#fff'; x.beginPath(); x.roundRect ? x.roundRect(qx, qy, box, box, pad) : x.rect(qx, qy, box, box); x.fill();
-      x.drawImage(qrImg, qx + pad, qy + pad, q, q);
-      hit.qr = {x: qx, y: qy, w: box, h: box};
+      const a = preview ? 1 : qrShowAlpha(t, dur);
+      if (a > 0){ hit.qr = drawQrLayer(x, W, H, t, a); }
     }
     // progress line + fades
     x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(0, 0, W, 6);
@@ -2568,7 +2656,7 @@ $('vSave').onclick = () => {
   document.body.appendChild(a); a.click(); a.remove();
 };
 if (store.get('opt_avPos') === 'r') store.set('opt_avPos', 'br'); if (store.get('opt_avPos') === 'l') store.set('opt_avPos', 'bl');
-['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize', 'vQr', 'vQrSize', 'wvStyle', 'wvC1', 'wvC2', 'wvGlow', 'wvCount', 'wvHeight', 'wvWidth', 'wvThick'].forEach(id => {
+['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize', 'vQr', 'vQrSize', 'qrDark', 'qrLight', 'qrRing', 'qrBorder', 'qrRound', 'qrAlpha', 'qrLabel', 'qrLabelColor', 'qrAnim', 'qrWhen', 'wvStyle', 'wvC1', 'wvC2', 'wvGlow', 'wvCount', 'wvHeight', 'wvWidth', 'wvThick'].forEach(id => {
   const el = $(id), k = 'opt_' + id, v = store.get(k);
   if (v !== null) el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v);
   el.addEventListener('change', () => store.set(k, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value));
@@ -2608,8 +2696,33 @@ $('wvReset').onclick = () => {
   delete vLayout.wv; saveLayout(); wvUi();
 };
 wvUi();
+// QR settings: labels, contrast warning, presets, reset
+const QR_DEFAULTS = {vQrSize: '0.14', qrDark: '#000000', qrLight: '#FFFFFF', qrRing: '#FFFFFF', qrBorder: '0', qrRound: '0.5', qrAlpha: '1', qrLabel: '', qrLabelColor: '#000000', qrAnim: 'none', qrWhen: 'all'};
+const lum = c => { const [r, g, b] = hexRgb(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+function qrUi(){
+  $('qrBox').hidden = !$('vQr').checked;
+  $('vQrSizeVal').textContent = Math.round(+$('vQrSize').value * 100) + '%';
+  $('qrBorderVal').textContent = $('qrBorder').value;
+  $('qrRoundVal').textContent = Math.round(+$('qrRound').value * 100) + '%';
+  $('qrAlphaVal').textContent = Math.round(+$('qrAlpha').value * 100) + '%';
+  const ld = lum($('qrDark').value), ll = lum($('qrLight').value);
+  $('qrContrast').hidden = (ll + 0.05) / (ld + 0.05) >= 4;     // also catches light dots on a dark background
+}
+['vQr', 'vQrSize', 'qrBorder', 'qrRound', 'qrAlpha', 'qrDark', 'qrLight'].forEach(id => $(id).addEventListener('input', qrUi));
+$('vQr').addEventListener('change', qrUi);
+document.querySelectorAll('#qrPresets .cp').forEach(b => b.onclick = () => {
+  const [d, l, r] = b.dataset.q.split(',');
+  [['qrDark', d], ['qrLight', l], ['qrRing', r], ['qrLabelColor', d]].forEach(([id, v]) => { $(id).value = v; store.set('opt_' + id, v); });
+  if (r !== l && +$('qrBorder').value === 0){ $('qrBorder').value = 4; store.set('opt_qrBorder', '4'); }
+  qrUi();
+});
+$('qrStyleReset').onclick = () => {
+  Object.entries(QR_DEFAULTS).forEach(([id, v]) => { $(id).value = v; store.set('opt_' + id, v); });
+  delete vLayout.qr; saveLayout(); qrUi();
+};
+qrUi();
 
-/* ---------- 👁️ live preview: the real scene, animated; drag the avatar, captions and QR ---------- */
+/* ---------- 👁️ live preview: the real scene, animated; drag the avatar, captions, QR and waveform ---------- */
 const vp = {scene: null, dur: 12, audio: null, drag: null, sel: null, key: ''};
 function previewAudio(){
   if (vp.audio) return vp.audio;
@@ -2624,7 +2737,7 @@ function buildPreview(){
   const [W, H] = videoSize(img), k = 960 / Math.max(W, H);
   cv.width = Math.round(W * k); cv.height = Math.round(H * k);
   vp.dur = vWords && vWords.length ? Math.min(20, vWords[vWords.length - 1].b + 0.5) : 12;
-  vp.scene = makeScene(img, cv.width, cv.height, previewAudio(), vp.dur);
+  vp.scene = makeScene(img, cv.width, cv.height, previewAudio(), vp.dur, true);
 }
 let vpT = null;
 const rebuildPreview = () => { clearTimeout(vpT); vpT = setTimeout(buildPreview, 120); };
