@@ -493,7 +493,7 @@
     </div>
     <div class="stat" id="vImgStat"></div>
 
-    <label>👁️ Video preview — Avatar၊ စာတန်း၊ QR ကို လက်နဲ့ ဆွဲပြီး ကြိုက်တဲ့နေရာ ရွှေ့ပါ</label>
+    <label>👁️ Video preview — Avatar၊ စာတန်း၊ QR၊ အသံလှိုင်း ကို လက်နဲ့ ဆွဲပြီး ကြိုက်တဲ့နေရာ ရွှေ့ပါ</label>
     <div class="prevwrap"><canvas id="vPrev" width="540" height="960"></canvas><div id="vPrevEmpty">ပုံ ရွေးရင် preview ပေါ်မယ်</div></div>
     <div class="btns" style="justify-content:center">
       <button type="button" class="ghost cp" id="layoutReset">↺ နေရာတွေ မူလပြန်ထား</button>
@@ -536,7 +536,42 @@
       <div id="capPreview" class="cappreview"><span class="d">Matt Hagen ဟာ</span> <span class="n">ဟောလိဝုဒ်မှာ</span> <span class="x">နာမည်ကြီးလာတဲ့ သရုပ်ဆောင်။</span></div>
     </div>
     <small class="hint" id="capHint">Karaoke စာတန်းက 🎙️ ElevenLabs နဲ့ ထုတ်တဲ့ အသံမှာ ရတယ် (စာလုံးတိုင်းရဲ့ အချိန်ကို ElevenLabs က ပေးတယ်)။ ကိုယ်တိုင်ထည့်တဲ့ အသံဖိုင်ဆိုရင် စာကြောင်းလိုက် ပြမယ်။</small>
-    <label class="check"><input type="checkbox" id="vBars" checked> 🔊 အသံလှိုင်း bars</label>
+    <label class="check"><input type="checkbox" id="vBars" checked> 🔊 အသံလှိုင်း (waveform)</label>
+    <div id="wvBox" class="speedbox">
+      <label>ပုံစံ</label>
+      <select id="wvStyle">
+        <option value="bars">▮▮▮ Bars — အောက်ကနေ တက်</option>
+        <option value="mirror">▮▮▮ Bars — အပေါ်/အောက် နှစ်ဖက် (mirror)</option>
+        <option value="line">〰️ လှိုင်းမျဉ်း (line)</option>
+        <option value="dots">⠿ အစက်လေးတွေ (dots)</option>
+        <option value="circle">◎ စက်ဝိုင်း (circle)</option>
+      </select>
+      <label>🎨 အရောင် (ဘယ် → ညာ gradient)</label>
+      <div class="chips" id="wvPresets">
+        <button type="button" class="ghost cp" data-w="#FFB4A0,#FF6E37">🔥 မူလ</button>
+        <button type="button" class="ghost cp" data-w="#FFFFFF,#FFFFFF">⚪ အဖြူ</button>
+        <button type="button" class="ghost cp" data-w="#FFF59D,#FF9800">🟡 ရွှေ</button>
+        <button type="button" class="ghost cp" data-w="#00E5FF,#FF00E5">🌈 Neon</button>
+        <button type="button" class="ghost cp" data-w="#80D8FF,#2962FF">🔵 အပြာ</button>
+        <button type="button" class="ghost cp" data-w="#B9F6CA,#00C853">🟢 အစိမ်း</button>
+        <button type="button" class="ghost cp" data-w="#FF8A80,#D50000">🔴 အနီ</button>
+      </div>
+      <div class="row">
+        <div><label>အရောင် ၁</label><input type="color" id="wvC1" value="#FFB4A0"></div>
+        <div><label>အရောင် ၂</label><input type="color" id="wvC2" value="#FF6E37"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="wvGlow"> ✨ အလင်းဖြာ (glow)</label>
+      <label>အရေအတွက် — <b id="wvCountVal">36</b></label>
+      <input type="range" id="wvCount" min="8" max="96" step="1" value="36" class="slider">
+      <label>အမြင့် — <b id="wvHeightVal">6%</b></label>
+      <input type="range" id="wvHeight" min="0.02" max="0.25" step="0.01" value="0.06" class="slider">
+      <label>အကျယ် — <b id="wvWidthVal">60%</b></label>
+      <input type="range" id="wvWidth" min="0.15" max="1" step="0.05" value="0.6" class="slider">
+      <label>Bar အထူ — <b id="wvThickVal">60%</b></label>
+      <input type="range" id="wvThick" min="0.15" max="1" step="0.05" value="0.6" class="slider">
+      <small class="hint">နေရာရွှေ့ချင်ရင် အပေါ်က preview မှာ "🔊 လှိုင်း" ဘောင်ကို ဆွဲပါ။</small>
+      <div class="btns"><button type="button" class="ghost cp" id="wvReset">↺ လှိုင်း မူလပြန်ထား</button></div>
+    </div>
     <label class="check"><input type="checkbox" id="vPulse" checked> ✨ အသံနဲ့လိုက်ပြီး ပုံ လှုပ်ခါ / အလင်းပြောင်း</label>
     <label class="check"><input type="checkbox" id="vAvatar" checked> 🧑‍💼 Avatar — ပါးစပ်လှုပ်ပြီး review ပြောနေတဲ့ ကာတွန်း</label>
     <div id="avatarBox" class="speedbox">
@@ -2180,6 +2215,65 @@ function avatarSpot(W, H, hasCaps){
   return [acx, acy, ar];
 }
 
+// waveform settings → its box in the video: centre, size, bar count (a dragged spot, else above the captions)
+function waveBox(W, H, hasCaps){
+  const st = $('wvStyle').value, n = Math.round(+$('wvCount').value) || 36;
+  let w = W * +$('wvWidth').value, amp = H * +$('wvHeight').value, h = amp;
+  if (st === 'mirror' || st === 'line') h = amp * 2;
+  if (st === 'circle'){ w = Math.min(W, H) * +$('wvWidth').value * 0.5 + amp * 2; h = w; }
+  let cx, cy;
+  if (vLayout.wv){ cx = vLayout.wv.x * W; cy = vLayout.wv.y * H; }
+  else {
+    const avB = $('vAvatar').checked && (({r: 'br', l: 'bl'})[$('avPos').value] || $('avPos').value)[0] === 'b';
+    cx = !avB ? W / 2 : /r$/.test($('avPos').value) ? W * 0.06 + w / 2 : W * 0.94 - w / 2;
+    cy = H * (hasCaps ? 0.66 : 0.86) - h / 2;
+  }
+  cx = Math.min(W - w / 2, Math.max(w / 2, cx)); cy = Math.min(H - h / 2, Math.max(h / 2, cy));
+  return {cx, cy, w, h, amp, n};
+}
+const hexRgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+function drawWave(x, b, vals, st){
+  const n = b.n, c1 = hexRgb($('wvC1').value), c2 = hexRgb($('wvC2').value), thick = +$('wvThick').value;
+  const col = (u, a = 0.9) => `rgba(${c1.map((v, k) => Math.round(v + (c2[k] - v) * u)).join(',')},${a})`;
+  const left = b.cx - b.w / 2, top = b.cy - b.h / 2, step = b.w / n, minH = Math.max(3, b.amp * 0.08);
+  x.save();
+  if ($('wvGlow').checked){ x.shadowColor = col(0.5, 1); x.shadowBlur = Math.max(8, b.amp * 0.25); }
+  if (st === 'line'){
+    const g = x.createLinearGradient(left, 0, left + b.w, 0); g.addColorStop(0, col(0)); g.addColorStop(1, col(1));
+    const pts = [[left, b.cy]];
+    for (let i = 0; i < n; i++) pts.push([left + (i + 0.5) * step, b.cy + (i % 2 ? 1 : -1) * vals[i] * b.amp]);
+    pts.push([left + b.w, b.cy]);
+    x.beginPath(); x.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++){ const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; x.quadraticCurveTo(pts[i][0], pts[i][1], mx, my); }
+    x.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    x.strokeStyle = g; x.lineWidth = Math.max(2, b.amp * 0.12 * thick); x.lineJoin = x.lineCap = 'round'; x.stroke();
+  } else if (st === 'circle'){
+    const r0 = b.w / 2 - b.amp, lw = Math.max(2, 2 * Math.PI * r0 / n * thick);
+    x.lineCap = 'round'; x.lineWidth = lw;
+    for (let i = 0; i < n; i++){
+      const a = i / n * Math.PI * 2 - Math.PI / 2, len = minH + vals[i] * (b.amp - minH - lw / 2);
+      x.strokeStyle = col(i < n / 2 ? i / (n / 2) : (n - i) / (n / 2));
+      x.beginPath(); x.moveTo(b.cx + Math.cos(a) * r0, b.cy + Math.sin(a) * r0); x.lineTo(b.cx + Math.cos(a) * (r0 + len), b.cy + Math.sin(a) * (r0 + len)); x.stroke();
+    }
+  } else if (st === 'dots'){
+    const d = Math.max(2, step * thick), rows = Math.max(2, Math.floor(b.h / (d * 1.35)));
+    for (let i = 0; i < n; i++){
+      x.fillStyle = col(n > 1 ? i / (n - 1) : 0);
+      const k = Math.max(1, Math.round(vals[i] * rows)), px = left + (i + 0.5) * step;
+      for (let j = 0; j < k; j++){ x.beginPath(); x.arc(px, top + b.h - d / 2 - j * d * 1.35, d / 2, 0, Math.PI * 2); x.fill(); }
+    }
+  } else {
+    const bw = step * thick, r = Math.min(bw / 2, 6);
+    for (let i = 0; i < n; i++){
+      x.fillStyle = col(n > 1 ? i / (n - 1) : 0);
+      const bh = minH + vals[i] * (b.amp - minH), bx = left + i * step + (step - bw) / 2;
+      const by = st === 'mirror' ? b.cy - bh : top + b.h - bh, hh = st === 'mirror' ? bh * 2 : bh;
+      x.beginPath(); x.roundRect ? x.roundRect(bx, by, bw, hh, r) : x.rect(bx, by, bw, hh); x.fill();
+    }
+  }
+  x.restore();
+}
+
 function makeScene(img, W, H, audio, dur){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -2199,7 +2293,7 @@ function makeScene(img, W, H, audio, dur){
     let sum = 0; for (let i = i0; i < i1; i += 8) sum += ch[i] * ch[i];
     return Math.min(1, Math.sqrt(sum / Math.max(1, (i1 - i0) / 8)) * 4);
   };
-  const bars = 36, barState = new Float32Array(bars);
+  const barState = new Float32Array(128);
   const capFont = Math.round(Math.min(W, H) * 0.045);
   const capNow = $('capNow').value, capDone = $('capDone').value, capNext = $('capNext').value, capBg = +$('capBg').value;
   const wrap = (text, maxW) => {
@@ -2215,7 +2309,7 @@ function makeScene(img, W, H, audio, dur){
     return [Math.min(W - bw / 2 - 6, Math.max(bw / 2 + 6, cx0)), Math.min(H - bh / 2 - 6, Math.max(bh / 2 + 6, cy0))];
   };
   const draw = t => {
-    hit.cap = hit.av = hit.qr = null;
+    hit.cap = hit.av = hit.qr = hit.wv = null;
     const lv = level(t);
     x.globalAlpha = 1; x.filter = 'none';
     x.drawImage(bg, 0, 0);
@@ -2235,17 +2329,15 @@ function makeScene(img, W, H, audio, dur){
     x.drawImage(img, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h);
     x.restore();
     x.fillStyle = vignette; x.fillRect(0, 0, W, H);
-    // audio bars
+    // audio waveform
     if ($('vBars').checked){
-      const avB = $('vAvatar').checked && (({r: 'br', l: 'bl'})[$('avPos').value] || $('avPos').value)[0] === 'b';
-      const bw = W * 0.6 / bars, base = H * (caps.length ? 0.66 : 0.86), x0 = avB ? (/r$/.test($('avPos').value) ? W * 0.06 : W * 0.34) : W * 0.2;
-      for (let i = 0; i < bars; i++){
-        const v = level(t - 0.15 + i * 0.012) * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.7 + t * 3)));
+      const box = waveBox(W, H, caps.length > 0), n = box.n, st = $('wvStyle').value;
+      for (let i = 0; i < n; i++){
+        const v = level(t - 0.15 + i * 0.43 / n) * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.7 + t * 3)));
         barState[i] = Math.max(v, barState[i] * 0.85);
-        const bh = 6 + barState[i] * H * 0.06;
-        x.fillStyle = `rgba(255,${180 - i * 2},${160 - i * 3},0.85)`;
-        x.fillRect(x0 + i * bw + bw * 0.2, base - bh, bw * 0.6, bh);
       }
+      drawWave(x, box, barState, st);
+      hit.wv = {x: box.cx - box.w / 2, y: box.cy - box.h / 2, w: box.w, h: box.h};
     }
     // caption
     const cap = caps.find(k => t >= k.a && t < k.b);
@@ -2476,7 +2568,7 @@ $('vSave').onclick = () => {
   document.body.appendChild(a); a.click(); a.remove();
 };
 if (store.get('opt_avPos') === 'r') store.set('opt_avPos', 'br'); if (store.get('opt_avPos') === 'l') store.set('opt_avPos', 'bl');
-['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize', 'vQr', 'vQrSize'].forEach(id => {
+['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize', 'vQr', 'vQrSize', 'wvStyle', 'wvC1', 'wvC2', 'wvGlow', 'wvCount', 'wvHeight', 'wvWidth', 'wvThick'].forEach(id => {
   const el = $(id), k = 'opt_' + id, v = store.get(k);
   if (v !== null) el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v);
   el.addEventListener('change', () => store.set(k, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value));
@@ -2498,6 +2590,24 @@ document.querySelectorAll('#capPresets .cp').forEach(b => b.onclick = () => {
   capPreview();
 });
 capPreview();
+// waveform settings: labels, show/hide, colour presets, reset
+const WV_DEFAULTS = {wvStyle: 'bars', wvC1: '#FFB4A0', wvC2: '#FF6E37', wvGlow: false, wvCount: '36', wvHeight: '0.06', wvWidth: '0.6', wvThick: '0.6'};
+function wvUi(){
+  $('wvBox').hidden = !$('vBars').checked;
+  $('wvCountVal').textContent = $('wvCount').value;
+  [['wvHeight', 'wvHeightVal'], ['wvWidth', 'wvWidthVal'], ['wvThick', 'wvThickVal']].forEach(([id, out]) => $(out).textContent = Math.round(+$(id).value * 100) + '%');
+}
+['vBars', 'wvCount', 'wvHeight', 'wvWidth', 'wvThick'].forEach(id => $(id).addEventListener('input', wvUi));
+$('vBars').addEventListener('change', wvUi);
+document.querySelectorAll('#wvPresets .cp').forEach(b => b.onclick = () => {
+  const [a, c] = b.dataset.w.split(',');
+  [['wvC1', a], ['wvC2', c]].forEach(([id, v]) => { $(id).value = v; store.set('opt_' + id, v); });
+});
+$('wvReset').onclick = () => {
+  Object.entries(WV_DEFAULTS).forEach(([id, v]) => { const el = $(id); el.type === 'checkbox' ? (el.checked = v) : (el.value = v); store.set('opt_' + id, el.type === 'checkbox' ? (v ? '1' : '0') : v); });
+  delete vLayout.wv; saveLayout(); wvUi();
+};
+wvUi();
 
 /* ---------- 👁️ live preview: the real scene, animated; drag the avatar, captions and QR ---------- */
 const vp = {scene: null, dur: 12, audio: null, drag: null, sel: null, key: ''};
@@ -2528,7 +2638,7 @@ new MutationObserver(rebuildPreview).observe($('wmCanvas'), {attributes: true});
       const t = vp.drag ? vp.t : (performance.now() / 1000) % vp.dur; vp.t = t;
       vp.scene.draw(Math.max(0.7, t));                         // skip the fade-in
       x.drawImage(vp.scene.canvas, 0, 0);
-      for (const [k, label] of [['av', 'Avatar'], ['cap', 'စာတန်း'], ['qr', 'QR']]){
+      for (const [k, label] of [['wv', '🔊 လှိုင်း'], ['av', 'Avatar'], ['cap', 'စာတန်း'], ['qr', 'QR']]){
         const h = vp.scene.hit[k]; if (!h) continue;
         x.save(); x.setLineDash([8, 6]); x.lineWidth = 2;
         x.strokeStyle = vp.sel === k ? '#ffeb3b' : 'rgba(255,255,255,0.75)'; x.strokeRect(h.x, h.y, h.w, h.h);
@@ -2547,7 +2657,7 @@ new MutationObserver(rebuildPreview).observe($('wmCanvas'), {attributes: true});
   cv.addEventListener('pointerdown', e => {
     if (!vp.scene) return;
     const [px, py] = pt(e);
-    for (const k of ['qr', 'av', 'cap']){
+    for (const k of ['qr', 'av', 'cap', 'wv']){
       const h = vp.scene.hit[k];
       if (h && px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h){
         vp.drag = {k, dx: px - (h.x + h.w / 2), dy: py - (h.y + h.h / 2)}; vp.sel = k;
