@@ -498,7 +498,7 @@
     <div class="btns" style="justify-content:center">
       <button type="button" class="ghost cp" id="layoutReset">↺ နေရာတွေ မူလပြန်ထား</button>
     </div>
-    <label class="check"><input type="checkbox" id="vQr" checked> 🔳 QR code ထည့်မယ် (Thumbnail tab က QR)</label>
+    <label class="check"><input type="checkbox" id="vQr" checked> 🔳 QR code ထည့်မယ် (Thumbnail tab က QR) — အမှန်ခြစ် ဖြုတ်ရင် video ထဲ QR လုံးဝ မပါဘူး</label>
     <div id="qrBox" class="speedbox">
       <label>အရွယ် — <b id="vQrSizeVal">14%</b></label>
       <input type="range" id="vQrSize" min="0.08" max="0.3" step="0.01" value="0.14" class="slider">
@@ -1765,7 +1765,7 @@ const vChosenSrc = () => document.querySelector('input[name=vImgSrc]:checked').v
 function vImageReady(){
   if (vChosenSrc() === 'wm'){
     if (!wmBase) return null;
-    return $('vQr').checked ? wmBase : $('wmCanvas');     // the QR is drawn as a movable layer in the video
+    return wmBase;     // the plain picture: the QR is drawn as a movable layer in the video (or left out)
   }
   return vImgEl;
 }
