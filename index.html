@@ -257,9 +257,9 @@
   <!-- 2. SRT -->
   <section class="card" data-panel="subtitle">
     <h2>🎞️ ရုပ်ရှင် Subtitle (.srt)</h2>
-    <label>ရုပ်ရှင်နာမည် (သို့) IMDb ID ရိုက်ပြီး subtitle ရှာမယ်</label>
+    <label>ရုပ်ရှင်နာမည်၊ IMDb / TMDB link (သို့) ID ထည့်ပြီး subtitle ရှာမယ်</label>
     <form class="searchbar" id="searchForm">
-      <input id="q" placeholder="ဥပမာ Inception / tt1375666" enterkeyhint="search" autocomplete="off">
+      <input id="q" placeholder="Inception / tt1375666 / imdb.com/title/… / themoviedb.org/movie/…" enterkeyhint="search" autocomplete="off">
       <button id="searchBtn" type="submit">🔍 ရှာ</button>
     </form>
     <div class="row">
@@ -2944,8 +2944,48 @@ async function osLookup(q){
   return (j.data || []).map(d => d.attributes).filter(a => a && a.imdb_id).map(a => ({
     id: 'tt' + String(a.imdb_id).padStart(7, '0'), title: a.title, year: a.year || '', kind: a.feature_type, tv: /tv|episode/i.test(a.feature_type || '')}));
 }
+// What was typed: an IMDb link / tt-ID, a TMDB link / "tmdb:123", or a name (null)
+function parseMovieRef(q){
+  const tm = q.match(/themoviedb\.org\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?(movie|tv)\/(\d+)(?:-([^/?#]*))?(?:\/season\/(\d+)(?:\/episode\/(\d+))?)?/i);
+  if (tm) return {tmdb: tm[2], tv: tm[1].toLowerCase() === 'tv', slug: (tm[3] || '').replace(/-/g, ' '), season: tm[4] || '', episode: tm[5] || ''};
+  const tid = q.match(/^tmdb\s*[:#]?\s*(tv\s*[:/]?\s*)?(\d+)$/i);
+  if (tid) return {tmdb: tid[2], tv: !!tid[1], slug: '', season: '', episode: ''};
+  const im = q.match(/(?:imdb\.com\/(?:[a-z]{2}\/)?title\/|^)(tt\d{5,})/i);
+  if (im) return {imdb: im[1].toLowerCase()};
+  return null;
+}
+// IMDb ID → title, year, poster (falls back to the bare ID)
+async function imdbById(id){
+  try{ const m = (await imdbLookup(id)).find(x => x.id === id); if (m) return m; }catch(e){}
+  return {id, title: id, year: '', tv: false};
+}
+// TMDB ID → the IMDb ID (SubDL, else OpenSubtitles); if neither knows it, search by the TMDB ID itself
+async function tmdbToMovie(ref){
+  const kind = ref.tv ? 'tv' : 'movie';
+  if (hasService('subdl')){
+    try{
+      const j = await callService('subdl', '/api/v1/subtitles', {tmdb_id: ref.tmdb, type: kind, subs_per_page: 1});
+      const r = (j && j.results || [])[0];
+      if (r && r.imdb_id){ const m = await imdbById(r.imdb_id); return {...m, tmdb: ref.tmdb, tv: ref.tv || r.type === 'tv', title: r.name || m.title, year: r.year || m.year}; }
+    }catch(e){}
+  }
+  if (hasService('os')){
+    try{
+      const j = await callService('os', '/api/v1/features', {tmdb_id: ref.tmdb});
+      const a = (j.data || []).map(d => d.attributes).find(a => a && a.imdb_id);
+      if (a){ const m = await imdbById('tt' + String(a.imdb_id).padStart(7, '0')); return {...m, tmdb: ref.tmdb, tv: ref.tv, title: a.title || m.title, year: a.year || m.year}; }
+    }catch(e){}
+  }
+  const t = ref.slug ? ref.slug.replace(/\b\w/g, c => c.toUpperCase()) : `TMDB ${ref.tmdb}`;
+  return {id: '', tmdb: ref.tmdb, title: t, year: '', tv: ref.tv, kind: 'TMDB ' + ref.tmdb};
+}
 async function findMovies(q){
-  if (/^tt\d{5,}$/i.test(q)) return [{id: q.toLowerCase(), title: q, year: '', tv: false}];
+  const ref = parseMovieRef(q);
+  if (ref && ref.imdb) return [await imdbById(ref.imdb)];
+  if (ref && ref.tmdb){
+    if (ref.season){ $('season').value = ref.season; $('episode').value = ref.episode; }
+    return [await tmdbToMovie(ref)];
+  }
   const steps = [['IMDb', imdbLookup], ['SubDL', subdlLookup, 'subdl'], ['OpenSubtitles', osLookup, 'os']];
   const errs = [];
   for (const [label, fn, need] of steps){
@@ -2953,14 +2993,14 @@ async function findMovies(q){
     try{ const list = await fn(q); if (list.length) return list; }
     catch(e){ errs.push(`${label}: ${e.message}`); }
   }
-  if (errs.length) throw new Error(errs.join(' · ') + ' — IMDb ID (tt…) နဲ့ တိုက်ရိုက်ရှာလို့ရတယ်');
+  if (errs.length) throw new Error(errs.join(' · ') + ' — IMDb / TMDB link (သို့) tt… ID နဲ့ တိုက်ရိုက်ရှာလို့ရတယ်');
   return [];
 }
 
 // Step 2 — subtitles for the chosen movie
 async function searchWyzie(m, o){
   const lang = $('lang').value;
-  const j = await callService('wyzie', '/search', {id: m.id, language: lang, format: 'srt', source: 'all', season: o.season, episode: o.episode});
+  const j = await callService('wyzie', '/search', {id: m.id || m.tmdb, language: lang, format: 'srt', source: 'all', season: o.season, episode: o.episode});
   return (Array.isArray(j) ? j : []).map(r => ({
     src:'wyzie', url: r.url,
     name: r.release || r.fileName || r.media || m.title,
@@ -2969,7 +3009,7 @@ async function searchWyzie(m, o){
 }
 async function searchSubDL(m, o){
   const j = await callService('subdl', '/api/v1/subtitles', {
-    imdb_id: m.id, type: o.tv ? 'tv' : 'movie', languages: $('lang').value.toUpperCase(),
+    ...(m.id ? {imdb_id: m.id} : {tmdb_id: m.tmdb}), type: o.tv ? 'tv' : 'movie', languages: $('lang').value.toUpperCase(),
     season_number: o.season, episode_number: o.episode, subs_per_page: 30
   });
   if (j && j.status === false) throw new Error(j.error || 'မတွေ့ပါ');
@@ -2981,7 +3021,7 @@ async function searchSubDL(m, o){
 }
 async function searchOS(m, o){
   const j = await callService('os', '/api/v1/subtitles', {
-    imdb_id: m.id.replace(/^tt0*/, ''), languages: $('lang').value,
+    ...(m.id ? {imdb_id: m.id.replace(/^tt0*/, '')} : {tmdb_id: m.tmdb}), languages: $('lang').value,
     season_number: o.season, episode_number: o.episode, order_by: 'download_count'
   });
   return (j.data || []).map(d => d.attributes).filter(a => a && a.files && a.files[0]).map(a => ({
@@ -3052,7 +3092,7 @@ $('searchForm').onsubmit = async e => {
   $('searchBtn').disabled = true; findStatus(`"${q}" ကို ရှာနေတယ်…`);
   try{
     const list = await findMovies(q);
-    if (!list.length) return findStatus('ရုပ်ရှင် မတွေ့ပါ — နာမည်ကို အင်္ဂလိပ်လို ရိုက်ကြည့်ပါ (သို့) IMDb ID (tt…) ထည့်ပါ', true);
+    if (!list.length) return findStatus('ရုပ်ရှင် မတွေ့ပါ — နာမည်ကို အင်္ဂလိပ်လို ရိုက်ကြည့်ပါ (သို့) IMDb / TMDB link ထည့်ပါ', true);
     if (list.length === 1) return pickMovie(list[0]);
     renderMovies(list); findStatus('ဘယ်ကားလဲ ရွေးပါ');
   }catch(err){ findStatus('ရှာမရပါ: ' + err.message, true); }

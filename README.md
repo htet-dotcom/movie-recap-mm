@@ -15,7 +15,7 @@ TikTok / YouTube မှာ ပြောလို့ရမယ့် **မြန�
 - Copy / `.txt` download
 
 ## Subtitle ရှာခြင်း (app ထဲမှာပဲ)
-ရုပ်ရှင်နာမည် (သို့) IMDb ID (`tt1375666`) ရိုက်ပြီး **🔍 ရှာ** → ကားရွေး → subtitle တစ်ခုနှိပ်ရင် အလိုလို ထည့်ပေးတယ်။
+ရုပ်ရှင်နာမည်၊ IMDb ID (`tt1375666`)၊ IMDb link (`imdb.com/title/tt1375666/`) (သို့) TMDB link (`themoviedb.org/movie/27205-inception`၊ `themoviedb.org/tv/1399/season/3/episode/1`) ထည့်ပြီး **🔍 ရှာ** → ကားရွေး → subtitle တစ်ခုနှိပ်ရင် အလိုလို ထည့်ပေးတယ်။
 - **Wyzie Subs** + **SubDL** ကို တစ်ပြိုင်နက် ရှာတယ်
 - နှစ်ခုလုံးမှာ မတွေ့ရင် **OpenSubtitles** ကို အလိုလို ထပ်ရှာတယ် (တွေ့ရင်လည်း "OpenSubtitles မှာပါ ထပ်ရှာ" ခလုတ်ရှိတယ်)
 - SubDL zip / season pack တွေကို ဖြည်ပေးတယ်။ Season + Episode ထည့်ထားရင် အဲ့ဒီအပိုင်းကို အလိုလိုရွေးပေးတယ်
