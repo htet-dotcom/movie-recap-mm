@@ -445,21 +445,36 @@
     <h2>🎬 Video ထုတ်မယ် (ပုံ + အသံ)</h2>
     <small class="hint">Script tab က script ကို အပြင်မှာ text-to-speech နဲ့ အသံဖိုင်လုပ်ပြီး ဒီမှာထည့်ပါ။ ပုံနဲ့ပေါင်းပြီး MP4 video ထုတ်ပေးမယ်။</small>
 
-    <div class="divider">🎙️ ElevenLabs နဲ့ မြန်မာအသံ ထုတ်မယ်</div>
-    <div class="row">
-      <div><label>Voice</label><select id="ttsVoice"><option value="JBFqnCBsd6RMkjVDRZzb">George — ပုံပြောသူ (ယောက်ျား)</option></select></div>
-      <div><label>Model</label>
-        <select id="ttsModel">
-          <option value="eleven_v4">Eleven v4 — အရည်အသွေး ကောင်း</option>
-          <option value="eleven_v4_turbo">Eleven v4 Turbo — ပိုမြန်</option>
-        </select></div>
-    </div>
-    <label>အသံ တည်ငြိမ်မှု</label>
-    <select id="ttsStability">
-      <option value="0.5">သဘာဝ (ခံစားချက် ပိုပါ၊ ထပ်ဖတ်တာ ဖြစ်နိုင်)</option>
-      <option value="0.8" selected>တည်ငြိမ် — အကြံပြု</option>
-      <option value="1">အတည်ငြိမ်ဆုံး (ထပ်ဖတ်တာ အနည်းဆုံး)</option>
+    <div class="divider">🎙️ မြန်မာအသံ ထုတ်မယ်</div>
+    <label>အသံစနစ်</label>
+    <select id="ttsEngine">
+      <option value="eleven">ElevenLabs — cloud (API key လို)</option>
+      <option value="howard">Howard — အခမဲ့၊ ဒီကွန်ပျူတာပေါ်မှာ (Start Howard TTS ဖွင့်ထားရမယ်)</option>
     </select>
+    <div id="elevenBox">
+      <div class="row">
+        <div><label>Voice</label><select id="ttsVoice"><option value="JBFqnCBsd6RMkjVDRZzb">George — ပုံပြောသူ (ယောက်ျား)</option></select></div>
+        <div><label>Model</label>
+          <select id="ttsModel">
+            <option value="eleven_v4">Eleven v4 — အရည်အသွေး ကောင်း</option>
+            <option value="eleven_v4_turbo">Eleven v4 Turbo — ပိုမြန်</option>
+          </select></div>
+      </div>
+      <label>အသံ တည်ငြိမ်မှု</label>
+      <select id="ttsStability">
+        <option value="0.5">သဘာဝ (ခံစားချက် ပိုပါ၊ ထပ်ဖတ်တာ ဖြစ်နိုင်)</option>
+        <option value="0.8" selected>တည်ငြိမ် — အကြံပြု</option>
+        <option value="1">အတည်ငြိမ်ဆုံး (ထပ်ဖတ်တာ အနည်းဆုံး)</option>
+      </select>
+    </div>
+    <div id="howardBox" hidden>
+      <label>Howard server</label>
+      <div class="row">
+        <div><input id="howardUrl" type="url" value="http://127.0.0.1:8765" spellcheck="false"></div>
+        <div><button id="howardCheck" type="button" class="ghost">🔌 ချိတ်ကြည့်မယ်</button></div>
+      </div>
+      <small class="hint" id="howardHint">aungzaythant/Howard-0.6B (Apache-2.0) — ကွန်ပျူတာပေါ်က "Start Howard TTS" ကို အရင်ဖွင့်ပါ။ CPU နဲ့မို့ အသံ ၁ မိနစ်စာကို ၂–၃ မိနစ်လောက် ကြာတယ်။ Chrome က "ဒီစက်ပေါ်က app တွေကို သုံးခွင့်" မေးရင် Allow နှိပ်ပါ။</small>
+    </div>
     <label class="check"><input type="checkbox" id="ttsSkipTitle" checked> "ခေါင်းစဉ်:" စာကြောင်းကို အသံမထုတ်ဘူး</label>
     <div class="btns"><button id="ttsMake" type="button">🎙️ Script ကို အသံထုတ်မယ်</button></div>
     <div id="ttsprog" class="prog" hidden>
@@ -1824,6 +1839,96 @@ $('ttsModel').onchange = () => store.set('tts_model', $('ttsModel').value);
 if (store.get('tts_stab')) $('ttsStability').value = store.get('tts_stab');
 $('ttsStability').onchange = () => store.set('tts_stab', $('ttsStability').value);
 let ttsBlob = null, ttsUrl = '', ttsRedone = 0;
+
+/* ---------- 🆓 Howard 0.6B (aungzaythant, Apache-2.0): free Burmese TTS on this computer.
+   "Start Howard TTS" runs qwentts.cpp's tts-server (OpenAI-style /v1/audio/speech) on 127.0.0.1:8765
+   with the voice "howard" registered. CPU only, so speech is made ~2× slower than real time. ---------- */
+const howardBase = () => ($('howardUrl').value.trim() || 'http://127.0.0.1:8765').replace(/\/+$/, '');
+function showEngine(){
+  const h = $('ttsEngine').value === 'howard';
+  $('elevenBox').hidden = h; $('howardBox').hidden = !h;
+}
+if (store.get('tts_engine')) $('ttsEngine').value = store.get('tts_engine');
+if (store.get('howard_url')) $('howardUrl').value = store.get('howard_url');
+showEngine();
+$('ttsEngine').onchange = () => { store.set('tts_engine', $('ttsEngine').value); showEngine(); };
+$('howardUrl').onchange = () => store.set('howard_url', $('howardUrl').value.trim());
+async function howardReady(){
+  let r;
+  try{ r = await fetch(howardBase() + '/v1/audio/voices', {cache: 'no-store'}); }
+  catch(e){ throw new Error('Howard server နဲ့ မချိတ်မိပါ — ကွန်ပျူတာပေါ်က "Start Howard TTS" ဖွင့်ထားလား စစ်ပါ (ဖုန်းကနေ 127.0.0.1 ကို ချိတ်လို့ မရပါ)'); }
+  const j = await r.json().catch(() => ({}));
+  if (!(j.voices || []).some(v => v.name === 'howard')) throw new Error('Server ပွင့်နေပေမဲ့ "howard" အသံ မရှိပါ — "Start Howard TTS" ကို ပိတ်ပြီး ပြန်ဖွင့်ပါ');
+}
+$('howardCheck').onclick = async () => {
+  $('howardHint').textContent = 'ချိတ်နေတယ်…';
+  try{ await howardReady(); $('howardHint').textContent = '✓ Howard server အဆင်သင့် — "Script ကို အသံထုတ်မယ်" နှိပ်လို့ရပြီ'; }
+  catch(e){ $('howardHint').textContent = '⚠️ ' + e.message; }
+};
+async function howardSpeak(text, seed){
+  const r = await fetch(howardBase() + '/v1/audio/speech', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    // sampling from the Howard model card (temp 0.65, top-p 0.9, sub-talker temp 0.15)
+    body: JSON.stringify({input: text, voice: 'howard', response_format: 'wav', seed,
+      temperature: 0.65, top_p: 0.9, subtalker_temperature: 0.15})
+  });
+  if (!r.ok) throw new Error(`Howard HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  return r.arrayBuffer();
+}
+async function howardMake(text){
+  ttsBusy = true; refreshButtons(); $('ttsStatus').textContent = ''; $('ttsSaveBox').hidden = true;
+  const box = $('ttsprog'); box.hidden = false; box.classList.remove('done');
+  const t0 = performance.now();
+  // shorter pieces than ElevenLabs: a small model drifts on long input
+  const parts = splitForTts(text, 160);
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  let doneChars = 0, partNo = 0;
+  const draw = () => {
+    const pct = Math.min(97, doneChars / total * 100), sec = (performance.now() - t0) / 1000;
+    $('ttsprogBar').style.width = pct.toFixed(1) + '%'; $('ttsprogPct').textContent = Math.floor(pct) + '%';
+    $('ttsprogEta').textContent = `Howard အသံထုတ်နေတယ် (${partNo}/${parts.length})` +
+      (doneChars ? ` · ~${fmtDur(sec / doneChars * (total - doneChars))} ကျန်` : '');
+  };
+  const timer = setInterval(draw, 500);
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  try{
+    await howardReady();
+    const bufs = []; let redone = 0;
+    for (let i = 0; i < parts.length; i++){
+      partNo = i + 1;
+      // Howard reads ~16 Burmese characters a second; a take far longer (rambling) or far shorter
+      // (stopped early) than that is spoken again, and the take closest to the expected length is kept
+      const expectSec = Math.max(1, parts[i].replace(/\s/g, '').length / 16);
+      let best = null;
+      for (let attempt = 0; attempt < 3; attempt++){
+        const buf = await ac.decodeAudioData(await howardSpeak(parts[i], 42 + attempt * 17));
+        const off = Math.abs(Math.log(buf.duration / expectSec));
+        if (!best || off < best.off) best = {buf, off};
+        if (buf.duration <= expectSec * 1.6 + 1 && buf.duration >= expectSec * 0.45) break;
+        redone++;
+      }
+      bufs.push(best.buf);
+      doneChars += parts[i].length;
+    }
+    // join the pieces with a short pause between them
+    const sr = bufs[0].sampleRate, gap = Math.round(sr * 0.25);
+    const len = bufs.reduce((n, b) => n + b.length, 0) + gap * (bufs.length - 1);
+    const all = new AudioBuffer({length: len, numberOfChannels: 1, sampleRate: sr});
+    const out = all.getChannelData(0); let p = 0;
+    bufs.forEach((b, i) => { out.set(b.getChannelData(0), p); p += b.length + (i < bufs.length - 1 ? gap : 0); });
+    ttsWords = null;                       // no word timings from Howard: captions follow character counts
+    ttsRedone = redone;
+    ttsRaw = wavBlob(all); ttsRawBuf = all; ttsOwnName = '';
+    await applyTtsSpeed();
+    clearInterval(timer);
+    $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
+    $('ttsprogEta').textContent = `ပြီးပြီ · ${fmtDur((performance.now() - t0) / 1000)} ကြာတယ်`; box.classList.add('done');
+    $('ttsStatus').textContent = `✓ Howard · ${fmt(all.duration).replace(/^00:/, '')} · ${(+$('ttsSpeed').value).toFixed(2)}×${redone ? ` · အပိုင်း ${redone} ခု ပြန်ထုတ်ထားတယ်` : ''} — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
+  }catch(e){
+    clearInterval(timer); $('ttsprogEta').textContent = 'မရပါ';
+    $('ttsStatus').textContent = 'အသံမထုတ်နိုင်ပါ: ' + e.message;
+  }finally{ ac.close(); ttsBusy = false; refreshButtons(); }
+}
 function ttsRequest(body){
   // /with-timestamps: the mp3 (base64) plus the time of every character → word-by-word captions
   return fetch(`${proxy()}/eleven/v1/text-to-speech/${encodeURIComponent($('ttsVoice').value)}/with-timestamps?output_format=mp3_44100_128`, {
@@ -1847,6 +1952,7 @@ function splitForTts(text, max = 350){
 $('ttsMake').onclick = async () => {
   const text = ttsText();
   if (!text) return $('ttsStatus').textContent = 'Script tab မှာ script အရင်ထုတ်ပါ (ဒါမှမဟုတ် paste လုပ်ပါ)';
+  if ($('ttsEngine').value === 'howard') return howardMake(text);
   if (!proxy()) return $('ttsStatus').textContent = 'Proxy (Cloudflare worker) လိုတယ်';
   ttsBusy = true; refreshButtons(); $('ttsStatus').textContent = ''; $('ttsSaveBox').hidden = true;
   // progress: the mp3 arrives as a stream; 128 kbps ≈ 16 KB per second of speech, ~600 Burmese characters a minute

@@ -43,6 +43,13 @@ Browser ကနေ subtitle site တွေကို တိုက်ရိုက�
 
 Worker က `https://htet-dotcom.github.io` ကလာတဲ့ request ကိုပဲ လက်ခံတယ် (`ALLOWED_ORIGIN` variable နဲ့ ပြောင်းလို့ရ)။
 
+## အခမဲ့ မြန်မာအသံ — Howard (ကွန်ပျူတာပေါ်မှာ)
+Video tab → **အသံစနစ်: Howard** ရွေးရင် ElevenLabs မလိုဘဲ ကိုယ့်ကွန်ပျူတာပေါ်မှာ အသံထုတ်တယ်။
+- Model: [aungzaythant/Howard-0.6B](https://huggingface.co/aungzaythant/Howard-0.6B) (Apache-2.0), GGUF Q4_K_M + codec, [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp) ရဲ့ `tts-server`
+- ကွန်ပျူတာပေါ်မှာ **Start Howard TTS** ဖွင့်ထားရမယ် (`http://127.0.0.1:8765`, voice `howard`)
+- App ကို **အဲ့ဒီကွန်ပျူတာပေါ်က browser** နဲ့ပဲ ဖွင့်ရမယ် — ဖုန်းကနေ `127.0.0.1` (ကွန်ပျူတာ) ကို မမြင်ရဘူး
+- CPU နဲ့မို့ အသံ ၁ မိနစ်စာ ≈ ၂–၃ မိနစ် ကြာတယ်။ Word-by-word caption timing မပါ (စာလုံးအရေအတွက်နဲ့ ချိန်တယ်)
+
 ## Script ထုတ်ပုံ
 1. ② မှာ subtitle ရှာ (သို့) `.srt` ဖိုင်ထည့် → ရုပ်ရှင်နာမည် စစ်ကြည့်
 2. ③ မှာ အရှည် / လေသံ ရွေးပြီး **✨ ထုတ်မယ်** နှိပ်
