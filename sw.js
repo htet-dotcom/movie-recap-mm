@@ -2,7 +2,7 @@
 // Lets the installed app open without a connection. The page is fetched fresh when online
 // (so updates show up right away) and served from the cache when offline.
 // API calls (the Cloudflare proxy, Gemini, subtitle sites) are never cached.
-const CACHE = 'recap-mm-v2';
+const CACHE = 'recap-mm-v3';
 const SHELL = ['./', './index.html', './nara_web.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './qr-telegram.png'];
 const CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

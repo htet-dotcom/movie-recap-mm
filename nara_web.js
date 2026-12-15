@@ -1,5 +1,5 @@
 /**
- * Browser-only inference for Nara Mini v1 (YeeNyunn/nara-mini-v1).
+ * Browser Web Worker + G2P inference for Nara Mini v1 (YeeNyunn/nara-mini-v1).
  * Uses Nara Mini v1 by Nara contributors, a Kokoro-based Burmese and English
  * speech model: https://naraaudio.app — https://huggingface.co/YeeNyunn/nara-mini-v1
  * Licensed under Apache-2.0.
@@ -7,7 +7,7 @@
 
 const HF_BASE = 'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main';
 const CACHE_NAME = 'nara-mini-v1-cache-v1';
-const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.mjs';
+const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.wasm.min.mjs';
 const ORT_WASM_DIR = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 const PHONEMIZER_CDN = 'https://cdn.jsdelivr.net/npm/phonemizer@1.2.1/+esm';
 
@@ -19,45 +19,79 @@ export const NARA_VOICES = [
   { id: 'htet-myat', label: 'Htet Myat — ယောက်ျားလေး (မြန်မာ + English)' },
 ];
 
-// ---------- 1. Cached fetch with download progress ----------
+// ---------- 1. Low-memory cached fetch with throttled progress ----------
 async function fetchCached(url, onBytes) {
   const hasCache = typeof caches !== 'undefined';
   if (hasCache) {
-    const cache = await caches.open(CACHE_NAME);
-    const hit = await cache.match(url);
-    if (hit) return new Uint8Array(await hit.arrayBuffer());
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      const hit = await cache.match(url);
+      if (hit) return new Uint8Array(await hit.arrayBuffer());
+    } catch {}
   }
 
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Download failed (${res.status}): ${url}`);
 
+  const contentType = res.headers.get('Content-Type') || 'application/octet-stream';
   const total = Number(res.headers.get('content-length') || 0);
-  if (!res.body || !onBytes) {
-    const buf = await res.arrayBuffer();
-    if (hasCache) {
-      const cache = await caches.open(CACHE_NAME);
-      await cache.put(url, new Response(buf.slice(0), { headers: { 'Content-Type': res.headers.get('Content-Type') || 'application/octet-stream' } }));
-    }
-    return new Uint8Array(buf);
-  }
 
-  const reader = res.body.getReader();
-  const chunks = [];
-  let loaded = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    loaded += value.byteLength;
-    onBytes(loaded, total);
+  let out;
+  if (!res.body) {
+    out = new Uint8Array(await res.arrayBuffer());
+  } else if (total > 0) {
+    // Single upfront allocation: avoids 3x peak memory copy on 111 MB decoder.onnx
+    out = new Uint8Array(total);
+    const reader = res.body.getReader();
+    let loaded = 0, lastReport = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (loaded + value.byteLength > out.length) {
+        const grown = new Uint8Array(Math.max(out.length * 2, loaded + value.byteLength));
+        grown.set(out.subarray(0, loaded));
+        out = grown;
+      }
+      out.set(value, loaded);
+      loaded += value.byteLength;
+      const now = performance.now();
+      if (onBytes && now - lastReport >= 150) {
+        lastReport = now;
+        onBytes(loaded, total);
+      }
+    }
+    if (loaded < out.length) out = out.subarray(0, loaded);
+    onBytes?.(loaded, total);
+  } else {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let loaded = 0, lastReport = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.byteLength;
+      const now = performance.now();
+      if (onBytes && now - lastReport >= 150) {
+        lastReport = now;
+        onBytes(loaded, 0);
+      }
+    }
+    out = new Uint8Array(loaded);
+    let off = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      out.set(chunks[i], off);
+      off += chunks[i].byteLength;
+      chunks[i] = null;
+    }
+    onBytes?.(loaded, loaded);
   }
-  const out = new Uint8Array(loaded);
-  let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
 
   if (hasCache) {
-    const cache = await caches.open(CACHE_NAME);
-    await cache.put(url, new Response(out.buffer.slice(0), { headers: { 'Content-Type': res.headers.get('Content-Type') || 'application/octet-stream' } }));
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(url, new Response(out, { headers: { 'Content-Type': contentType } }));
+    } catch {}
   }
   return out;
 }
@@ -450,18 +484,64 @@ function g2pBurmese(text, lex, lexKeys, minedV, minedS) {
   return finalOut.join(' ');
 }
 
-// ---------- 5. Runtime state: ORT, phonemizer, frontend tables, ONNX sessions ----------
+// ---------- 5. Syllable-safe speech chunking ----------
+const MY_COMBINING = /[\u102b-\u103f\ue001]/;
+function safeCutIndex(clause, limit) {
+  let cut = clause.lastIndexOf(' ', limit);
+  if (cut > 0) return cut;
+  cut = Math.min(limit, clause.length);
+  while (cut > 1 && MY_COMBINING.test(clause[cut])) cut--;
+  if (cut > 2 && cut + 1 < clause.length && clause[cut + 1] === '်') {
+    cut--;
+    while (cut > 1 && MY_COMBINING.test(clause[cut])) cut--;
+  }
+  return cut > 0 ? cut : Math.min(limit, clause.length);
+}
+
+export function splitNaraSpeech(text, limit = 100) {
+  const units = [];
+  for (const sentence of text.split(/(?<=[။!?…\n])\s*/)) {
+    for (let clause of sentence.split(/(?<=၊)\s*/)) {
+      clause = clause.trim();
+      while (clause.length > limit) {
+        const cut = safeCutIndex(clause, limit);
+        units.push(clause.slice(0, cut).trim());
+        clause = clause.slice(cut).trim();
+      }
+      if (clause) units.push(clause);
+    }
+  }
+  const pieces = [];
+  let cur = '';
+  for (const unit of units) {
+    if (cur && cur.length + 1 + unit.length > limit) {
+      pieces.push(cur); cur = unit;
+    } else {
+      cur = cur ? `${cur} ${unit}` : unit;
+    }
+  }
+  if (cur) pieces.push(cur);
+  return pieces;
+}
+
+// ---------- 6. Runtime state: ORT (WASM-only), phonemizer, frontend tables, 1 active voice session ----------
 let ortPromise = null;
 let phonemizerPromise = null;
 let frontendPromise = null;
-const sessionPromises = new Map();
+let activeVoice = null;
+let activeSessionPromise = null;
 
 async function getOrt() {
   if (!ortPromise) {
     ortPromise = import(ORT_CDN).then(mod => {
       const ort = mod.default || mod;
       ort.env.wasm.wasmPaths = ORT_WASM_DIR;
-      ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 2);
+      // CRITICAL: only enable pthreads when crossOriginIsolated (SharedArrayBuffer available).
+      // Forcing numThreads > 1 on GitHub Pages (non-isolated) deadlocks or blocks WASM threads.
+      const isolated = typeof self !== 'undefined' && self.crossOriginIsolated === true;
+      const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
+      ort.env.wasm.numThreads = isolated ? Math.min(4, cores) : 1;
+      ort.env.wasm.proxy = false;
       return ort;
     });
   }
@@ -526,66 +606,54 @@ async function getFrontendTables() {
 }
 
 async function getVoiceSession(voice, onProgress) {
-  if (!sessionPromises.has(voice)) {
-    const p = (async () => {
-      const ort = await getOrt();
-      const base = `${HF_BASE}/onnx/${encodeURIComponent(voice)}`;
-      onProgress?.({ phase: 'download', file: 'voice.json', loaded: 0, total: 0 });
-      const [metaTxt] = await Promise.all([
-        fetchCachedText(`${base}/voice.json`),
-        getFrontendTables(),
-        getEnPhonemizer(),
-      ]);
-      const metadata = JSON.parse(metaTxt);
+  if (activeVoice === voice && activeSessionPromise) return activeSessionPromise;
 
-      const encBytes = await fetchCached(`${base}/encoder.onnx`, (loaded, total) => {
-        onProgress?.({ phase: 'download', file: 'encoder.onnx', loaded, total });
-      });
-      const decBytes = await fetchCached(`${base}/decoder.onnx`, (loaded, total) => {
-        onProgress?.({ phase: 'download', file: 'decoder.onnx', loaded, total });
-      });
+  // Release any previous voice's WASM sessions before loading a new 190 MB voice
+  if (activeSessionPromise) {
+    try {
+      const prev = await activeSessionPromise;
+      await prev.encoder.release?.();
+      await prev.decoder.release?.();
+    } catch {}
+    activeSessionPromise = null;
+    activeVoice = null;
+  }
 
-      onProgress?.({ phase: 'init' });
-      const opts = { executionProviders: ['wasm'] };
-      const [encoder, decoder] = await Promise.all([
-        ort.InferenceSession.create(encBytes, opts),
-        ort.InferenceSession.create(decBytes, opts),
-      ]);
-      return { ort, metadata, encoder, decoder };
-    })().catch(err => {
-      sessionPromises.delete(voice);
-      throw err;
+  activeVoice = voice;
+  activeSessionPromise = (async () => {
+    const ort = await getOrt();
+    const base = `${HF_BASE}/onnx/${encodeURIComponent(voice)}`;
+    onProgress?.({ phase: 'download', file: 'voice.json', loaded: 0, total: 0 });
+    const [metaTxt] = await Promise.all([
+      fetchCachedText(`${base}/voice.json`),
+      getFrontendTables(),
+    ]);
+    const metadata = JSON.parse(metaTxt);
+    const opts = { executionProviders: ['wasm'] };
+
+    // Sequential load & immediate JS buffer release cuts peak memory by >50%
+    let encBytes = await fetchCached(`${base}/encoder.onnx`, (loaded, total) => {
+      onProgress?.({ phase: 'download', file: 'encoder.onnx', loaded, total });
     });
-    sessionPromises.set(voice, p);
-  }
-  return sessionPromises.get(voice);
-}
+    onProgress?.({ phase: 'init', file: 'encoder.onnx' });
+    const encoder = await ort.InferenceSession.create(encBytes, opts);
+    encBytes = null;
 
-// ---------- 6. Speech chunking & synthesis ----------
-export function splitNaraSpeech(text, limit = 180) {
-  const units = [];
-  for (const sentence of text.split(/(?<=[။!?…\n])\s*/)) {
-    for (let clause of sentence.split(/(?<=၊)\s*/)) {
-      while (clause.length > limit) {
-        let cut = clause.lastIndexOf(' ', limit);
-        if (cut <= 0) cut = limit;
-        units.push(clause.slice(0, cut));
-        clause = clause.slice(cut).trim();
-      }
-      if (clause.trim()) units.push(clause.trim());
-    }
-  }
-  const pieces = [];
-  let cur = '';
-  for (const unit of units) {
-    if (cur && cur.length + 1 + unit.length > limit) {
-      pieces.push(cur); cur = unit;
-    } else {
-      cur = cur ? `${cur} ${unit}` : unit;
-    }
-  }
-  if (cur) pieces.push(cur);
-  return pieces;
+    let decBytes = await fetchCached(`${base}/decoder.onnx`, (loaded, total) => {
+      onProgress?.({ phase: 'download', file: 'decoder.onnx', loaded, total });
+    });
+    onProgress?.({ phase: 'init', file: 'decoder.onnx' });
+    const decoder = await ort.InferenceSession.create(decBytes, opts);
+    decBytes = null;
+
+    return { ort, metadata, encoder, decoder };
+  })().catch(err => {
+    activeSessionPromise = null;
+    activeVoice = null;
+    throw err;
+  });
+
+  return activeSessionPromise;
 }
 
 function repeatAxis2(ort, tensor, durs, totalDur) {
@@ -608,20 +676,20 @@ export async function preloadNaraVoice(voice, onProgress) {
   await getVoiceSession(voice, onProgress);
 }
 
-export async function synthesizeNaraPiece(text, voice, onProgress) {
+export async function synthesizeNaraPiecePcm16(piece, voice, onProgress) {
   const [{ ort, metadata, encoder, decoder }, { lex, lexKeys, minedV, minedS }] = await Promise.all([
     getVoiceSession(voice, onProgress),
     getFrontendTables(),
   ]);
 
-  const prepared = await enToTokens(replaceNames(verbalizeNumbers(text)));
+  const prepared = await enToTokens(replaceNames(piece));
   const chars = g2pBurmese(prepared, lex, lexKeys, minedV, minedS);
   const tokens = [];
   for (const ch of chars) {
     if (ch in metadata.vocab) tokens.push(metadata.vocab[ch]);
   }
   if (!tokens.length) return null;
-  if (tokens.length > 508) throw new Error('စာပိုဒ် ရှည်လွန်းနေပါတယ် (max 508 phonemes)');
+  if (tokens.length > 508) tokens.length = 508;
 
   let bestIdx = 0, bestDiff = Infinity;
   for (let i = 0; i < metadata.centers.length; i++) {
@@ -636,29 +704,85 @@ export async function synthesizeNaraPiece(text, voice, onProgress) {
   tokIds[tokens.length + 1] = 0n;
   const tokTensor = new ort.Tensor('int64', tokIds, [1, tokIds.length]);
 
-  const encOut = await encoder.run({ tokens: tokTensor, style: styleTensor });
-  const durData = encOut.durations.data;
-  const durs = new Array(durData.length);
-  let totalDur = 0;
-  for (let i = 0; i < durData.length; i++) {
-    const d = Number(durData[i]);
-    if (d < 1) throw new Error('Invalid predicted duration');
-    durs[i] = d;
-    totalDur += d;
-  }
-  if (totalDur < 1 || totalDur > 20000) throw new Error('Invalid total predicted duration');
+  let encOut = null, repProsody = null, repText = null, decOut = null;
+  try {
+    encOut = await encoder.run({ tokens: tokTensor, style: styleTensor });
+    const durData = encOut.durations.data;
+    const durs = new Array(durData.length);
+    let totalDur = 0;
+    for (let i = 0; i < durData.length; i++) {
+      const d = Number(durData[i]);
+      if (d < 1) throw new Error('Invalid predicted duration');
+      durs[i] = d;
+      totalDur += d;
+    }
+    if (totalDur < 1 || totalDur > 20000) throw new Error('Invalid total predicted duration');
 
-  const decOut = await decoder.run({
-    prosody: repeatAxis2(ort, encOut.prosody, durs, totalDur),
-    text: repeatAxis2(ort, encOut.text, durs, totalDur),
-    style: styleTensor,
-  });
-  const firstKey = Object.keys(decOut)[0];
-  const samples = decOut[firstKey].data;
-  const out = new Float32Array(samples.length);
-  for (let i = 0; i < samples.length; i++) {
-    const v = samples[i];
-    out[i] = v > 1 ? 1 : v < -1 ? -1 : v;
+    repProsody = repeatAxis2(ort, encOut.prosody, durs, totalDur);
+    repText = repeatAxis2(ort, encOut.text, durs, totalDur);
+    encOut.durations.dispose?.();
+    encOut.prosody.dispose?.();
+    encOut.text.dispose?.();
+    encOut = null;
+
+    decOut = await decoder.run({
+      prosody: repProsody,
+      text: repText,
+      style: styleTensor,
+    });
+    const firstKey = Object.keys(decOut)[0];
+    const samples = decOut[firstKey].data;
+    const pcm16 = new Int16Array(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      const v = samples[i];
+      const clamped = v > 1 ? 1 : v < -1 ? -1 : v;
+      pcm16[i] = Math.round(clamped * 32767);
+    }
+    return pcm16;
+  } finally {
+    tokTensor.dispose?.();
+    styleTensor.dispose?.();
+    if (encOut) {
+      encOut.durations?.dispose?.();
+      encOut.prosody?.dispose?.();
+      encOut.text?.dispose?.();
+    }
+    repProsody?.dispose?.();
+    repText?.dispose?.();
+    if (decOut) {
+      for (const k of Object.keys(decOut)) decOut[k]?.dispose?.();
+    }
   }
-  return out;
+}
+
+// ---------- 7. Dedicated Web Worker entrypoint ----------
+const IS_WORKER = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
+if (IS_WORKER) {
+  self.onmessage = async (e) => {
+    const msg = e.data || {};
+    if (msg.type !== 'synthesize') return;
+    const { id, text, voice } = msg;
+    try {
+      await preloadNaraVoice(voice, info => {
+        self.postMessage({ type: 'progress', id, info });
+      });
+      // Verbalize numbers BEFORE chunking so expanded Burmese number words never overflow 508 phonemes
+      const verbalized = verbalizeNumbers(text);
+      const parts = splitNaraSpeech(verbalized, 100);
+      const totalChars = Math.max(1, parts.reduce((n, p) => n + p.length, 0));
+      self.postMessage({ type: 'started', id, totalParts: parts.length, totalChars });
+
+      for (let i = 0; i < parts.length; i++) {
+        const pcm16 = await synthesizeNaraPiecePcm16(parts[i], voice);
+        const buf = pcm16 ? pcm16.buffer : new ArrayBuffer(0);
+        self.postMessage(
+          { type: 'chunk', id, partNo: i + 1, totalParts: parts.length, chars: parts[i].length, pcmBuffer: buf },
+          buf.byteLength ? [buf] : []
+        );
+      }
+      self.postMessage({ type: 'done', id });
+    } catch (err) {
+      self.postMessage({ type: 'error', id, message: err?.message || String(err) });
+    }
+  };
 }

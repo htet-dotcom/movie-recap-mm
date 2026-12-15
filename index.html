@@ -487,7 +487,10 @@
       <small class="hint" id="naraHint">Uses Nara Mini v1 by Nara contributors (Kokoro-based Burmese &amp; English TTS, Apache-2.0) — <a href="https://naraaudio.app" target="_blank" rel="noopener">naraaudio.app</a> · <a href="https://huggingface.co/YeeNyunn/nara-mini-v1" target="_blank" rel="noopener">YeeNyunn/nara-mini-v1</a>။ ဘာ software မှ install စရာမလိုဘဲ browser ထဲမှာတင် အလုပ်လုပ်ပါတယ်။ ပထမဆုံးအကြိမ်သုံးရင် model (~190 MB) ကို browser cache ထဲ တစ်ခါပဲ download ဆွဲပါမယ်။</small>
     </div>
     <label class="check"><input type="checkbox" id="ttsSkipTitle" checked> "ခေါင်းစဉ်:" စာကြောင်းကို အသံမထုတ်ဘူး</label>
-    <div class="btns"><button id="ttsMake" type="button">🎙️ Script ကို အသံထုတ်မယ်</button></div>
+    <div class="btns">
+      <button id="ttsMake" type="button">🎙️ Script ကို အသံထုတ်မယ်</button>
+      <button id="ttsStop" type="button" class="ghost" hidden>⏹ ရပ်မယ်</button>
+    </div>
     <div id="ttsprog" class="prog" hidden>
       <div class="bar"><span id="ttsprogBar"></span></div>
       <div class="ptext"><b id="ttsprogPct">0%</b><span id="ttsprogEta"></span></div>
@@ -1949,52 +1952,122 @@ function joinAudioBuffers(bufs, gapSec = 0.25){
 }
 
 /* ---------- 🆓 Nara Mini v1 (YeeNyunn/nara-mini-v1, Apache-2.0): 100% browser-side Burmese + English TTS.
-   Runs directly in the browser via onnxruntime-web (WASM) + CacheStorage — no .bat or local server needed. ---------- */
+   Runs inside a Dedicated Web Worker (nara_web.js) so the UI never freezes, with instant cancel support. ---------- */
+let naraWorker = null, naraCancelFn = null, naraJobSeq = 0;
+$('ttsStop').onclick = () => { if (naraCancelFn) naraCancelFn(); };
+
+function getNaraWorker(){
+  if (!naraWorker){
+    naraWorker = new Worker(new URL('./nara_web.js', location.href), { type: 'module' });
+  }
+  return naraWorker;
+}
+
+function pcm16ChunksToAudioBuffer(pcmChunks, sampleRate = 24000, gapSec = 0.2){
+  const gap = Math.round(sampleRate * gapSec);
+  const totalLen = pcmChunks.reduce((n, c) => n + c.length, 0) + gap * Math.max(0, pcmChunks.length - 1);
+  const all = new AudioBuffer({ length: totalLen, numberOfChannels: 1, sampleRate });
+  const out = all.getChannelData(0);
+  let p = 0;
+  for (let i = 0; i < pcmChunks.length; i++){
+    const src = pcmChunks[i];
+    for (let k = 0; k < src.length; k++) out[p + k] = src[k] / 32768;
+    p += src.length + (i < pcmChunks.length - 1 ? gap : 0);
+  }
+  return all;
+}
+
 async function naraMake(text){
   ttsBusy = true; refreshButtons(); $('ttsStatus').textContent = ''; $('ttsSaveBox').hidden = true;
+  $('ttsStop').hidden = false;
   const box = $('ttsprog'); box.hidden = false; box.classList.remove('done');
   const t0 = performance.now();
   const voice = $('naraVoice').value;
-  let phaseMsg = 'Nara Mini 1 ကို စတင်နေတယ်…';
-  let doneChars = 0, total = 1, partNo = 0, totalParts = 0;
+  let phaseMsg = 'Nara Mini 1 worker ကို စတင်နေတယ်…';
+  let doneChars = 0, total = 1, partNo = 0, totalParts = 0, synthT0 = 0, dlPct = 2, didDownload = false;
   const draw = () => {
-    const pct = totalParts ? Math.min(97, doneChars / total * 100) : 5;
-    const sec = (performance.now() - t0) / 1000;
+    const base = didDownload ? 35 : 16, span = didDownload ? 63 : 82;
+    const pct = totalParts ? Math.min(98, base + (doneChars / total) * span) : dlPct;
+    const sec = synthT0 ? (performance.now() - synthT0) / 1000 : 0;
     $('ttsprogBar').style.width = pct.toFixed(1) + '%'; $('ttsprogPct').textContent = Math.floor(pct) + '%';
     $('ttsprogEta').textContent = totalParts
-      ? `Nara Mini 1 (${voice}) အသံထုတ်နေတယ် (${partNo}/${totalParts})` + (doneChars ? ` · ~${fmtDur(sec / doneChars * (total - doneChars))} ကျန်` : '')
+      ? `Nara Mini 1 (${voice}) အသံထုတ်နေတယ် (${partNo}/${totalParts})` + (doneChars && sec > 0.3 ? ` · ~${fmtDur(sec / doneChars * (total - doneChars))} ကျန်` : '')
       : phaseMsg;
   };
+  draw();
   const timer = setInterval(draw, 350);
-  const ac = new (window.AudioContext || window.webkitAudioContext)();
   try{
-    const nara = await import('./nara_web.js');
-    await nara.preloadNaraVoice(voice, info => {
-      if (info.phase === 'download') {
-        const mb = (info.loaded / 1048576).toFixed(1);
-        const totMb = info.total ? `/${(info.total / 1048576).toFixed(0)} MB` : ' MB';
-        phaseMsg = `Model download ဆွဲနေတယ် (${info.file}: ${mb}${totMb})…`;
-      } else if (info.phase === 'init') {
-        phaseMsg = 'ONNX model ကို ဖွင့်နေတယ်…';
-      }
-      draw();
+    const pcmChunks = await new Promise((resolve, reject) => {
+      const id = ++naraJobSeq;
+      const chunks = [];
+      let w;
+      try{ w = getNaraWorker(); }
+      catch(err){ return reject(err); }
+
+      const cleanup = () => {
+        naraCancelFn = null;
+        if (w) { w.onmessage = null; w.onerror = null; }
+      };
+
+      naraCancelFn = () => {
+        cleanup();
+        try{ w.terminate(); }catch(e){}
+        naraWorker = null;
+        reject(new Error('CANCELLED'));
+      };
+
+      w.onerror = ev => {
+        cleanup();
+        try{ w.terminate(); }catch(e){}
+        naraWorker = null;
+        reject(new Error(ev?.message || 'Web Worker error'));
+      };
+
+      w.onmessage = ev => {
+        const msg = ev.data || {};
+        if (msg.id !== id) return;
+        if (msg.type === 'progress'){
+          const info = msg.info || {};
+          if (info.phase === 'download'){
+            if (info.loaded > 0) didDownload = true;
+            const ratio = info.total ? Math.min(1, (info.loaded || 0) / info.total) : 0;
+            if (info.file === 'encoder.onnx') dlPct = 2 + ratio * 13;
+            else if (info.file === 'decoder.onnx') dlPct = 17 + ratio * 16;
+            const mb = ((info.loaded || 0) / 1048576).toFixed(1);
+            const totMb = info.total ? `/${(info.total / 1048576).toFixed(0)} MB` : ' MB';
+            phaseMsg = `Model download ဆွဲနေတယ် (${info.file}: ${mb}${totMb})…`;
+          } else if (info.phase === 'init'){
+            dlPct = info.file === 'decoder.onnx' ? (didDownload ? 34 : 15) : (didDownload ? 16 : 8);
+            phaseMsg = `ONNX model (${info.file || ''}) ကို ဖွင့်နေတယ်…`;
+          }
+          draw();
+        } else if (msg.type === 'started'){
+          totalParts = msg.totalParts || 1;
+          total = Math.max(1, msg.totalChars || 1);
+          partNo = 1;
+          synthT0 = performance.now();
+          draw();
+        } else if (msg.type === 'chunk'){
+          if (msg.pcmBuffer && msg.pcmBuffer.byteLength > 0){
+            chunks.push(new Int16Array(msg.pcmBuffer));
+          }
+          doneChars += msg.chars || 0;
+          partNo = Math.min(totalParts, (msg.partNo || 0) + 1);
+          draw();
+        } else if (msg.type === 'done'){
+          cleanup();
+          resolve(chunks);
+        } else if (msg.type === 'error'){
+          cleanup();
+          reject(new Error(msg.message || 'Synthesis failed'));
+        }
+      };
+
+      w.postMessage({ type: 'synthesize', id, text, voice });
     });
-    const parts = nara.splitNaraSpeech(text, 180);
-    total = Math.max(1, parts.reduce((n, p) => n + p.length, 0));
-    totalParts = parts.length;
-    const bufs = [];
-    for (let i = 0; i < parts.length; i++){
-      partNo = i + 1;
-      const samples = await nara.synthesizeNaraPiece(parts[i], voice);
-      if (samples && samples.length){
-        const buf = ac.createBuffer(1, samples.length, nara.NARA_SAMPLE_RATE);
-        buf.getChannelData(0).set(samples);
-        bufs.push(buf);
-      }
-      doneChars += parts[i].length;
-    }
-    if (!bufs.length) throw new Error('အသံထုတ်ဖို့ စာသား မတွေ့ပါ');
-    const all = joinAudioBuffers(bufs, 0.2);
+
+    if (!pcmChunks.length) throw new Error('အသံထုတ်ဖို့ စာသား မတွေ့ပါ');
+    const all = pcm16ChunksToAudioBuffer(pcmChunks, 24000, 0.2);
     ttsWords = null;
     ttsRedone = 0;
     ttsRaw = wavBlob(all); ttsRawBuf = all; ttsOwnName = '';
@@ -2004,9 +2077,20 @@ async function naraMake(text){
     $('ttsprogEta').textContent = `ပြီးပြီ · ${fmtDur((performance.now() - t0) / 1000)} ကြာတယ်`; box.classList.add('done');
     $('ttsStatus').textContent = `✓ Nara Mini 1 (${voice}) · ${fmt(all.duration).replace(/^00:/, '')} · ${(+$('ttsSpeed').value).toFixed(2)}× — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
   }catch(e){
-    clearInterval(timer); $('ttsprogEta').textContent = 'မရပါ';
-    $('ttsStatus').textContent = 'အသံမထုတ်နိုင်ပါ: ' + e.message;
-  }finally{ ac.close(); ttsBusy = false; refreshButtons(); }
+    clearInterval(timer);
+    if (e && e.message === 'CANCELLED'){
+      $('ttsprog').hidden = true;
+      $('ttsStatus').textContent = '⏹ အသံထုတ်တာကို ရပ်လိုက်ပြီ';
+    } else {
+      $('ttsprogEta').textContent = 'မရပါ';
+      $('ttsStatus').textContent = 'အသံမထုတ်နိုင်ပါ: ' + e.message;
+    }
+  }finally{
+    $('ttsStop').hidden = true;
+    naraCancelFn = null;
+    ttsBusy = false;
+    refreshButtons();
+  }
 }
 function ttsRequest(body){
   // /with-timestamps: the mp3 (base64) plus the time of every character → word-by-word captions
