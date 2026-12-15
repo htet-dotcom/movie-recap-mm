@@ -1827,7 +1827,7 @@ $('vAudio').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   vWords = null;
   // your own file: the speed slider works on it too
-  ttsRaw = f; ttsRawBuf = null; ttsOwnName = f.name.replace(/\.[^.]+$/, '');
+  ttsRaw = f; ttsRawBuf = null; ttsOwnName = f.name.replace(/\.[^.]+$/, ''); ttsBaseSpeed = 1;
   try{ await applyTtsSpeed(); }catch(err){ useAudioForVideo(f); }
 };
 /* ---------- 🎙️ ElevenLabs text-to-speech (Burmese works on Eleven v4 / v4 Turbo) ---------- */
@@ -1883,9 +1883,9 @@ if (store.get('howard_url')) $('howardUrl').value = store.get('howard_url');
 if (store.get('nara_voice')) $('naraVoice').value = store.get('nara_voice');
 if (store.get('nara_mode')) $('naraMode').value = store.get('nara_mode');
 showEngine();
-$('ttsEngine').onchange = () => { store.set('tts_engine', $('ttsEngine').value); showEngine(); };
+$('ttsEngine').onchange = () => { store.set('tts_engine', $('ttsEngine').value); showEngine(); maybePreloadNara(); };
 $('howardUrl').onchange = () => store.set('howard_url', $('howardUrl').value.trim());
-$('naraVoice').onchange = () => store.set('nara_voice', $('naraVoice').value);
+$('naraVoice').onchange = () => { store.set('nara_voice', $('naraVoice').value); maybePreloadNara(); };
 $('naraMode').onchange = () => store.set('nara_mode', $('naraMode').value);
 async function howardReady(){
   let r;
@@ -1947,7 +1947,7 @@ async function howardMake(text){
     const all = joinAudioBuffers(bufs, 0.25);
     ttsWords = null;                       // no word timings from Howard: captions follow character counts
     ttsRedone = redone;
-    ttsRaw = wavBlob(all); ttsRawBuf = all; ttsOwnName = '';
+    ttsRaw = wavBlob(all); ttsRawBuf = all; ttsOwnName = ''; ttsBaseSpeed = 1;
     await applyTtsSpeed();
     clearInterval(timer);
     $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
@@ -1979,7 +1979,12 @@ function getNaraWorker(){
   return naraWorker;
 }
 
-function pcm16ChunksToAudioBuffer(pcmChunks, sampleRate = 24000, defaultGapSec = 0.14){
+function maybePreloadNara(){
+  if (ttsBusy || $('ttsEngine').value !== 'nara') return;
+  try{ getNaraWorker().postMessage({ type: 'preload', voice: $('naraVoice').value }); }catch(e){}
+}
+
+function pcm16ChunksToWavAndBuffer(pcmChunks, sampleRate = 24000, defaultGapSec = 0.14){
   let totalLen = 0;
   for (let i = 0; i < pcmChunks.length; i++){
     const item = pcmChunks[i];
@@ -1989,19 +1994,34 @@ function pcm16ChunksToAudioBuffer(pcmChunks, sampleRate = 24000, defaultGapSec =
       totalLen += Math.round(sampleRate * Math.max(0, g));
     }
   }
-  const all = new AudioBuffer({ length: Math.max(1, totalLen), numberOfChannels: 1, sampleRate });
+  const n = Math.max(1, totalLen);
+  const bytes = 44 + n * 2;
+  const ab = new ArrayBuffer(bytes);
+  const dv = new DataView(ab);
+  let hp = 0;
+  const str = t => { for (const c of t) dv.setUint8(hp++, c.charCodeAt(0)); };
+  str('RIFF'); dv.setUint32(hp, bytes - 8, true); hp += 4; str('WAVE'); str('fmt ');
+  dv.setUint32(hp, 16, true); hp += 4; dv.setUint16(hp, 1, true); hp += 2; dv.setUint16(hp, 1, true); hp += 2;
+  dv.setUint32(hp, sampleRate, true); hp += 4; dv.setUint32(hp, sampleRate * 2, true); hp += 4;
+  dv.setUint16(hp, 2, true); hp += 2; dv.setUint16(hp, 16, true); hp += 2;
+  str('data'); dv.setUint32(hp, n * 2, true); hp += 4;
+
+  // Fast bulk Int16 copy directly into WAV payload (<2ms), plus AudioBuffer for optional re-stretching
+  const wavPcm = new Int16Array(ab, 44, n);
+  const all = new AudioBuffer({ length: n, numberOfChannels: 1, sampleRate });
   const out = all.getChannelData(0);
   let p = 0;
   for (let i = 0; i < pcmChunks.length; i++){
     const item = pcmChunks[i], src = item.pcm;
-    for (let k = 0; k < src.length; k++) out[p + k] = src[k] / 32768;
+    wavPcm.set(src, p);
+    for (let k = 0; k < src.length; k++) out[p + k] = src[k] * 0.000030517578125; // 1/32768
     p += src.length;
     if (i < pcmChunks.length - 1){
       const g = typeof item.gapAfterSec === 'number' ? item.gapAfterSec : defaultGapSec;
       p += Math.round(sampleRate * Math.max(0, g));
     }
   }
-  return all;
+  return { blob: new Blob([ab], { type: 'audio/wav' }), buf: all };
 }
 
 const NARA_MODE_LABELS = {
@@ -2019,16 +2039,17 @@ async function naraMake(text){
   const t0 = performance.now();
   const voice = $('naraVoice').value;
   const mode = $('naraMode') ? $('naraMode').value : 'review';
+  const synthSpeed = +$('ttsSpeed').value || 1;
   const modeLabel = NARA_MODE_LABELS[mode] || mode;
   let phaseMsg = 'Nara Mini 1 worker ကို စတင်နေတယ်…';
-  let doneChars = 0, total = 1, partNo = 0, totalParts = 0, synthT0 = 0, dlPct = 2, didDownload = false;
+  let doneChars = 0, total = 1, partNo = 0, totalParts = 0, synthT0 = 0, dlPct = 2, didDownload = false, wasmThreads = 1;
   const draw = () => {
     const base = didDownload ? 35 : 16, span = didDownload ? 63 : 82;
     const pct = totalParts ? Math.min(98, base + (doneChars / total) * span) : dlPct;
     const sec = synthT0 ? (performance.now() - synthT0) / 1000 : 0;
     $('ttsprogBar').style.width = pct.toFixed(1) + '%'; $('ttsprogPct').textContent = Math.floor(pct) + '%';
     $('ttsprogEta').textContent = totalParts
-      ? `Nara Mini 1 (${voice}) အသံထုတ်နေတယ် (${partNo}/${totalParts})` + (doneChars && sec > 0.3 ? ` · ~${fmtDur(sec / doneChars * (total - doneChars))} ကျန်` : '')
+      ? `Nara Mini 1 (${voice} · ${wasmThreads}T) အသံထုတ်နေတယ် (${partNo}/${totalParts})` + (doneChars && sec > 0.3 ? ` · ~${fmtDur(sec / doneChars * (total - doneChars))} ကျန်` : '')
       : phaseMsg;
   };
   draw();
@@ -2081,6 +2102,7 @@ async function naraMake(text){
         } else if (msg.type === 'started'){
           totalParts = msg.totalParts || 1;
           total = Math.max(1, msg.totalChars || 1);
+          wasmThreads = msg.threads || 1;
           partNo = 1;
           synthT0 = performance.now();
           draw();
@@ -2100,14 +2122,14 @@ async function naraMake(text){
         }
       };
 
-      w.postMessage({ type: 'synthesize', id, text, voice, mode });
+      w.postMessage({ type: 'synthesize', id, text, voice, mode, speed: synthSpeed });
     });
 
     if (!pcmChunks.length) throw new Error('အသံထုတ်ဖို့ စာသား မတွေ့ပါ');
-    const all = pcm16ChunksToAudioBuffer(pcmChunks, 24000);
+    const { blob, buf: all } = pcm16ChunksToWavAndBuffer(pcmChunks, 24000);
     ttsWords = null;
     ttsRedone = 0;
-    ttsRaw = wavBlob(all); ttsRawBuf = all; ttsOwnName = '';
+    ttsRaw = blob; ttsRawBuf = all; ttsOwnName = ''; ttsBaseSpeed = synthSpeed;
     await applyTtsSpeed();
     clearInterval(timer);
     $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
@@ -2207,7 +2229,7 @@ $('ttsMake').onclick = async () => {
     ttsRedone = redone;
     if (got < 2000) throw new Error('အသံဖိုင် မထွက်ဘူး');
     ttsRaw = new Blob(chunks, {type: 'audio/mpeg'});
-    ttsRawBuf = null; ttsOwnName = '';
+    ttsRawBuf = null; ttsOwnName = ''; ttsBaseSpeed = 1;
     await applyTtsSpeed();
     clearInterval(timer);
     $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
@@ -2227,7 +2249,7 @@ $('ttsSave').onclick = () => {
 
 /* ---------- voice speed: Eleven v4 ignores its speed setting, so the app time-stretches the audio
    (WSOLA — same pitch, different pace). Changing the slider later re-applies it without new credits. ---------- */
-let ttsRaw = null, ttsRawBuf = null, ttsOwnName = '';
+let ttsRaw = null, ttsRawBuf = null, ttsOwnName = '', ttsBaseSpeed = 1;
 let ttsWords = null;            // [{w, a, b, end}] word timings of the ElevenLabs voice at 1× (seconds)
 // character times of one piece → words (split at spaces), shifted by where the piece starts in the full audio
 function alignToWords(text, al, offset){
@@ -2292,12 +2314,13 @@ function wavBlob(buf){
 async function applyTtsSpeed(){
   if (!ttsRaw) return;
   const speed = +$('ttsSpeed').value;
+  const relSpeed = speed / (ttsBaseSpeed || 1);
   const base = ttsOwnName ? ttsOwnName + (Math.abs(speed - 1) < 0.01 ? '' : `_${speed.toFixed(2)}x`) : ($('title').value.trim() || 'movie').replace(/[\\/:*?"<>|]+/g, ' ') + '_voice';
-  if (Math.abs(speed - 1) < 0.01){
+  if (Math.abs(relSpeed - 1) < 0.01){
     ttsBlob = ttsRaw instanceof File ? new Blob([ttsRaw], {type: ttsRaw.type || 'audio/mpeg'}) : ttsRaw;
   } else {
     if (!ttsRawBuf){ const ac = new (window.AudioContext || window.webkitAudioContext)(); ttsRawBuf = await ac.decodeAudioData(await ttsRaw.arrayBuffer()); ac.close(); }
-    ttsBlob = wavBlob(timeStretch(ttsRawBuf, speed));
+    ttsBlob = wavBlob(timeStretch(ttsRawBuf, relSpeed));
   }
   if (ttsUrl) URL.revokeObjectURL(ttsUrl);
   ttsUrl = URL.createObjectURL(ttsBlob);
@@ -3414,8 +3437,16 @@ function renderFilePicker(files, meta){
   });
 }
 
-/* ---------- installable app (PWA) ---------- */
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
+/* ---------- installable app (PWA) + Cross-Origin Isolation for multi-threaded WASM ---------- */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')){
+  const bootAt = performance.now();
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // Seamless 1-time reload right after SW activates on startup so SharedArrayBuffer (4-6x faster Nara TTS) turns on
+    if (!window.crossOriginIsolated && performance.now() - bootAt < 4000 && (typeof ttsBusy === 'undefined' || !ttsBusy) && !sessionStorage.getItem('coi_v5')) {
+      sessionStorage.setItem('coi_v5', '1');
+      location.reload();
+    }
+  });
   navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW register failed', err));
 }
 let installEvt = null;
@@ -3451,6 +3482,7 @@ function showTab(t){
   document.querySelectorAll('#tabs button').forEach(b => { const on = b.dataset.tab === t; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
   document.querySelector(`#tabs button[data-tab="${t}"]`)?.scrollIntoView({inline:'nearest', block:'nearest'});
   scrollTo({top: 0});
+  if (t === 'video') maybePreloadNara();
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => showTab(b.dataset.go));

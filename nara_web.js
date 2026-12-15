@@ -24,60 +24,68 @@ export const NARA_MODES = {
     id: 'review',
     speechDur: 0.86,
     commaDur: 0.48,
-    endDur: 0.88,
+    endDur: 0.85,
+    midDotFrames: 5,
+    midHookFrames: 9,
     minSpaceSyls: 6,
     expressiveBlend: 0.85,
     prosodyGain: 1.05,
-    sentenceBySentence: true,
-    maxChars: 95,
+    packSentences: true,
+    maxChars: 230,
     gapNormal: 0.11,
     gapHook: 0.22,
-    gapPara: 0.28,
+    gapPara: 0.26,
     questionLift: true,
   },
   hype: {
     id: 'hype',
     speechDur: 0.80,
     commaDur: 0.40,
-    endDur: 0.82,
+    endDur: 0.80,
+    midDotFrames: 4,
+    midHookFrames: 7,
     minSpaceSyls: 8,
     expressiveBlend: 1.0,
     prosodyGain: 1.08,
-    sentenceBySentence: true,
-    maxChars: 95,
+    packSentences: true,
+    maxChars: 240,
     gapNormal: 0.08,
     gapHook: 0.18,
-    gapPara: 0.22,
+    gapPara: 0.20,
     questionLift: true,
   },
   recap: {
     id: 'recap',
     speechDur: 0.91,
     commaDur: 0.60,
-    endDur: 0.94,
+    endDur: 0.92,
+    midDotFrames: 6,
+    midHookFrames: 10,
     minSpaceSyls: 5,
     expressiveBlend: 0.65,
     prosodyGain: 1.03,
-    sentenceBySentence: true,
-    maxChars: 100,
+    packSentences: true,
+    maxChars: 230,
     gapNormal: 0.14,
-    gapHook: 0.25,
-    gapPara: 0.32,
+    gapHook: 0.24,
+    gapPara: 0.30,
     questionLift: true,
   },
   suspense: {
     id: 'suspense',
     speechDur: 0.95,
     commaDur: 0.76,
-    endDur: 1.12,
+    endDur: 1.10,
+    midDotFrames: 8,
+    midHookFrames: 14,
     minSpaceSyls: 4,
     expressiveBlend: 0.70,
     prosodyGain: 1.06,
-    sentenceBySentence: true,
-    maxChars: 95,
+    packSentences: true,
+    maxChars: 210,
     gapNormal: 0.20,
     gapHook: 0.34,
-    gapPara: 0.42,
+    gapPara: 0.40,
     questionLift: true,
   },
   reading: {
@@ -85,11 +93,13 @@ export const NARA_MODES = {
     speechDur: 1.00,
     commaDur: 1.00,
     endDur: 1.00,
+    midDotFrames: 9,
+    midHookFrames: 10,
     minSpaceSyls: 1,
     expressiveBlend: 0.0,
     prosodyGain: 1.00,
-    sentenceBySentence: false,
-    maxChars: 110,
+    packSentences: true,
+    maxChars: 200,
     gapNormal: 0.20,
     gapHook: 0.20,
     gapPara: 0.25,
@@ -653,31 +663,25 @@ export function splitNaraSpeechPlan(text, mode = 'review', overrideLimit = 0) {
       }
     }
 
-    if (!cfg.sentenceBySentence) {
-      let cur = '';
-      for (let u = 0; u < paraUnits.length; u++) {
-        const item = paraUnits[u];
-        if (cur && cur.length + 1 + item.text.length > limit) {
-          plan.push({ text: cur, gapAfterSec: cfg.gapNormal });
-          cur = item.text;
-        } else {
-          cur = cur ? `${cur} ${item.text}` : item.text;
-        }
+    // Pack multiple short sentences per paragraph up to `limit` (~230 chars) into one ONNX pass.
+    // This cuts 12-layer BERT + HiFi-GAN weight scans by ~3.5x while mid-chunk '.'/'?'/'!' frame
+    // durations preserve snappy Movie Review / TikTok Hype rhythm.
+    let cur = '';
+    let curHook = false;
+    for (let u = 0; u < paraUnits.length; u++) {
+      const item = paraUnits[u];
+      if (cur && cur.length + 1 + item.text.length > limit) {
+        plan.push({ text: cur, gapAfterSec: curHook ? cfg.gapHook : cfg.gapNormal });
+        cur = item.text;
+        curHook = item.hook;
+      } else {
+        cur = cur ? `${cur} ${item.text}` : item.text;
+        curHook = item.hook;
       }
-      if (cur) plan.push({ text: cur, gapAfterSec: pIdx < paras.length - 1 ? cfg.gapPara : 0 });
-    } else {
-      for (let u = 0; u < paraUnits.length; u++) {
-        const item = paraUnits[u];
-        const isLastInPara = u === paraUnits.length - 1;
-        const gap = isLastInPara
-          ? (pIdx < paras.length - 1 ? cfg.gapPara : 0)
-          : !item.endSentence
-            ? Math.max(0.05, cfg.gapNormal * 0.55)
-            : item.hook
-              ? cfg.gapHook
-              : cfg.gapNormal;
-        plan.push({ text: item.text, gapAfterSec: gap });
-      }
+    }
+    if (cur) {
+      const endGap = pIdx < paras.length - 1 ? Math.max(cfg.gapPara, curHook ? cfg.gapHook : 0) : 0;
+      plan.push({ text: cur, gapAfterSec: endGap });
     }
   }
   return plan;
@@ -695,17 +699,19 @@ async function getOrt() {
     ortPromise = import(ORT_CDN).then(mod => {
       const ort = mod.default || mod;
       ort.env.wasm.wasmPaths = ORT_WASM_DIR;
-      // CRITICAL: only enable pthreads when crossOriginIsolated (SharedArrayBuffer available).
-      // Forcing numThreads > 1 on GitHub Pages (non-isolated) deadlocks or blocks WASM threads.
+      // Enable multi-threaded SIMD (up to 6 threads) whenever Cross-Origin-Isolation is active (via sw.js).
       const isolated = typeof self !== 'undefined' && self.crossOriginIsolated === true;
-      const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2;
-      ort.env.wasm.numThreads = isolated ? Math.min(4, cores) : 1;
+      const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
+      ort.env.wasm.numThreads = isolated ? Math.min(6, Math.max(2, cores)) : 1;
+      ort.env.wasm.simd = true;
       ort.env.wasm.proxy = false;
       return ort;
     });
   }
   return ortPromise;
 }
+
+const enWordCache = new Map();
 
 async function getEnPhonemizer() {
   if (!phonemizerPromise) {
@@ -722,14 +728,21 @@ async function enToTokens(text) {
   let out = '', last = 0, m;
   while ((m = re.exec(text)) !== null) {
     out += text.slice(last, m.index);
-    try {
-      const res = await enG2p(m[0], 'en-us');
-      const ps = (Array.isArray(res) ? res.join(' ') : String(res || '')).replace(/\u0329/g, '').trim();
-      out += ps || m[0];
-    } catch {
-      out += m[0];
+    const phrase = m[0];
+    const key = phrase.toLowerCase();
+    if (enWordCache.has(key)) {
+      out += enWordCache.get(key);
+    } else {
+      try {
+        const res = await enG2p(phrase, 'en-us');
+        const ps = (Array.isArray(res) ? res.join(' ') : String(res || '')).replace(/\u0329/g, '').trim() || phrase;
+        if (enWordCache.size < 1000) enWordCache.set(key, ps);
+        out += ps;
+      } catch {
+        out += phrase;
+      }
     }
-    last = m.index + m[0].length;
+    last = m.index + phrase.length;
   }
   out += text.slice(last);
   return out.replace(/  +/g, ' ').trim();
@@ -788,7 +801,7 @@ async function getVoiceSession(voice, onProgress) {
       getFrontendTables(),
     ]);
     const metadata = JSON.parse(metaTxt);
-    const opts = { executionProviders: ['wasm'] };
+    const opts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
 
     // Sequential load & immediate JS buffer release cuts peak memory by >50%
     let encBytes = await fetchCached(`${base}/encoder.onnx`, (loaded, total) => {
@@ -835,8 +848,9 @@ export async function preloadNaraVoice(voice, onProgress) {
   await getVoiceSession(voice, onProgress);
 }
 
-export async function synthesizeNaraPiecePcm16(piece, voice, onProgress, mode = 'review') {
+export async function synthesizeNaraPiecePcm16(piece, voice, onProgress, mode = 'review', speed = 1) {
   const modeCfg = getNaraMode(mode);
+  const speedInv = 1 / Math.max(0.7, Math.min(1.5, Number(speed) || 1));
   const [{ ort, metadata, encoder, decoder }, { lex, lexKeys, minedV, minedS }] = await Promise.all([
     getVoiceSession(voice, onProgress),
     getFrontendTables(),
@@ -886,9 +900,22 @@ export async function synthesizeNaraPiecePcm16(piece, voice, onProgress, mode = 
       const raw = Number(durData[i]);
       if (raw < 1) throw new Error('Invalid predicted duration');
       const tid = Number(tokIds[i]);
-      let scale = modeCfg.speechDur;
-      if (tid === 3) scale = modeCfg.commaDur;
-      else if (tid === 4 || tid === 5 || tid === 6 || tid === 0) scale = modeCfg.endDur;
+      const isMidPunct = i > 1 && i < durData.length - 3;
+      if (isMidPunct && tid === 4) {
+        // Mid-chunk '.' between packed sentences: exact crisp narrative beat
+        const d = Math.max(2, Math.round(modeCfg.midDotFrames * speedInv));
+        accExact += d; accInt += d; durs[i] = d; totalDur += d;
+        continue;
+      }
+      if (isMidPunct && (tid === 5 || tid === 6)) {
+        // Mid-chunk '?' or '!' between packed sentences: dramatic hook beat
+        const d = Math.max(3, Math.round(modeCfg.midHookFrames * speedInv));
+        accExact += d; accInt += d; durs[i] = d; totalDur += d;
+        continue;
+      }
+      let scale = modeCfg.speechDur * speedInv;
+      if (tid === 3) scale = modeCfg.commaDur * speedInv;
+      else if (tid === 4 || tid === 5 || tid === 6 || tid === 0) scale = modeCfg.endDur * speedInv;
       accExact += raw * scale;
       let d = Math.round(accExact - accInt);
       if (d < 1) d = 1;
@@ -938,40 +965,50 @@ export async function synthesizeNaraPiecePcm16(piece, voice, onProgress, mode = 
 // ---------- 7. Dedicated Web Worker entrypoint ----------
 const IS_WORKER = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
 if (IS_WORKER) {
-  self.onmessage = async (e) => {
+  let workerQueue = Promise.resolve();
+  self.onmessage = (e) => {
     const msg = e.data || {};
-    if (msg.type !== 'synthesize') return;
-    const { id, text, voice, mode = 'review' } = msg;
-    try {
-      await preloadNaraVoice(voice, info => {
-        self.postMessage({ type: 'progress', id, info });
-      });
-      // Verbalize numbers & prepare movie script phrasing BEFORE chunking
-      const scripted = prepareMovieScriptText(verbalizeNumbers(text), mode);
-      const plan = splitNaraSpeechPlan(scripted, mode);
-      const totalChars = Math.max(1, plan.reduce((n, p) => n + p.text.length, 0));
-      self.postMessage({ type: 'started', id, totalParts: plan.length, totalChars });
-
-      for (let i = 0; i < plan.length; i++) {
-        const item = plan[i];
-        const pcm16 = await synthesizeNaraPiecePcm16(item.text, voice, null, mode);
-        const buf = pcm16 ? pcm16.buffer : new ArrayBuffer(0);
-        self.postMessage(
-          {
-            type: 'chunk',
-            id,
-            partNo: i + 1,
-            totalParts: plan.length,
-            chars: item.text.length,
-            gapAfterSec: item.gapAfterSec,
-            pcmBuffer: buf,
-          },
-          buf.byteLength ? [buf] : []
-        );
-      }
-      self.postMessage({ type: 'done', id });
-    } catch (err) {
-      self.postMessage({ type: 'error', id, message: err?.message || String(err) });
+    if (msg.type === 'preload') {
+      workerQueue = workerQueue.then(() => preloadNaraVoice(msg.voice || 'ko-banyar')).catch(() => {});
+      return;
     }
+    if (msg.type !== 'synthesize') return;
+    const { id, text, voice, mode = 'review', speed = 1 } = msg;
+    workerQueue = workerQueue.then(async () => {
+      try {
+        await preloadNaraVoice(voice, info => {
+          self.postMessage({ type: 'progress', id, info });
+        });
+        const ort = await getOrt();
+        const threads = ort.env.wasm.numThreads || 1;
+        // Verbalize numbers & prepare movie script phrasing BEFORE chunking
+        const scripted = prepareMovieScriptText(verbalizeNumbers(text), mode);
+        const plan = splitNaraSpeechPlan(scripted, mode);
+        const totalChars = Math.max(1, plan.reduce((n, p) => n + p.text.length, 0));
+        self.postMessage({ type: 'started', id, totalParts: plan.length, totalChars, threads });
+
+        const speedInv = 1 / Math.max(0.7, Math.min(1.5, Number(speed) || 1));
+        for (let i = 0; i < plan.length; i++) {
+          const item = plan[i];
+          const pcm16 = await synthesizeNaraPiecePcm16(item.text, voice, null, mode, speed);
+          const buf = pcm16 ? pcm16.buffer : new ArrayBuffer(0);
+          self.postMessage(
+            {
+              type: 'chunk',
+              id,
+              partNo: i + 1,
+              totalParts: plan.length,
+              chars: item.text.length,
+              gapAfterSec: item.gapAfterSec * speedInv,
+              pcmBuffer: buf,
+            },
+            buf.byteLength ? [buf] : []
+          );
+        }
+        self.postMessage({ type: 'done', id });
+      } catch (err) {
+        self.postMessage({ type: 'error', id, message: err?.message || String(err) });
+      }
+    });
   };
 }
