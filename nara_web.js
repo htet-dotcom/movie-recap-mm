@@ -6,6 +6,7 @@
  */
 
 const HF_BASE = 'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main';
+const NARA_SPACE_API = 'https://hugging-apps-nara-mini-v1-tts.hf.space/gradio_api';
 const CACHE_NAME = 'nara-mini-v1-cache-v1';
 const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.wasm.min.mjs';
 const ORT_WASM_DIR = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
@@ -602,6 +603,157 @@ export function prepareMovieScriptText(text, mode = 'review') {
   t = t.replace(/[“”"‘’]/g, '');
   t = t.replace(/\s*[—–]\s*/g, '၊ ');
   return t.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+const IS_MY_CHAR = ch => ch >= '\u1000' && ch <= '\u104f';
+
+/**
+ * Prepare text for Cloud Nara Space (which runs upstream g2p_my.py where every space becomes a comma).
+ * Joins short Burmese visual word spaces into natural spoken phrase groups so speech flows like a
+ * real Movie Reviewer instead of pausing after every word, while keeping English spaces intact.
+ */
+export function formatForCloudNara(rawText, mode = 'review') {
+  const groupLimit = { review: 16, hype: 22, recap: 13, suspense: 10, reading: 0 }[mode] ?? 16;
+  let t = prepareMovieScriptText(verbalizeNumbers(rawText), mode);
+  if (groupLimit <= 0) return t;
+
+  let out = '';
+  let myRun = 0;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (ch === ' ' && i > 0 && i + 1 < t.length && IS_MY_CHAR(t[i - 1]) && IS_MY_CHAR(t[i + 1])) {
+      if (myRun < groupLimit) {
+        // Merge short Burmese word space so upstream g2p_my doesn't insert a 300ms comma pause
+        continue;
+      }
+      out += ' ';
+      myRun = 0;
+      continue;
+    }
+    out += ch;
+    if (IS_MY_CHAR(ch)) myRun++;
+    else if ('၊။!?…\n,'.includes(ch)) myRun = 0;
+  }
+  return out;
+}
+
+export function splitForCloudNara(formattedText, maxChunkChars = 650) {
+  const paras = formattedText.split(/\n+/).map(p => p.trim()).filter(Boolean);
+  const sentences = [];
+  for (const p of paras) {
+    for (const s of p.split(/(?<=[။!?…])\s*/).map(x => x.trim()).filter(Boolean)) {
+      if (s.length <= maxChunkChars) {
+        sentences.push(s);
+      } else {
+        let rem = s;
+        while (rem.length > maxChunkChars) {
+          const cut = safeCutIndex(rem, maxChunkChars);
+          sentences.push(rem.slice(0, cut).trim());
+          rem = rem.slice(cut).trim();
+        }
+        if (rem) sentences.push(rem);
+      }
+    }
+  }
+  const batches = [];
+  let cur = '';
+  for (const s of sentences) {
+    if (cur && cur.length + 1 + s.length > maxChunkChars) {
+      batches.push(cur);
+      cur = s;
+    } else {
+      cur = cur ? `${cur} ${s}` : s;
+    }
+  }
+  if (cur) batches.push(cur);
+  return batches;
+}
+
+export const CLOUD_MODE_CONFIG = {
+  review:   { pace: 1.12, maxSilenceSec: 0.12, batchGapSec: 0.14 },
+  hype:     { pace: 1.20, maxSilenceSec: 0.08, batchGapSec: 0.10 },
+  recap:    { pace: 1.05, maxSilenceSec: 0.17, batchGapSec: 0.18 },
+  suspense: { pace: 0.97, maxSilenceSec: 0.30, batchGapSec: 0.28 },
+  reading:  { pace: 1.00, maxSilenceSec: 0.50, batchGapSec: 0.22 },
+};
+
+/**
+ * Tighten sluggish dead-air pauses inside Cloud WAV output in <2ms using 20ms RMS windows,
+ * giving crisp Movie Review / TikTok Hype momentum without clipping consonant attacks.
+ */
+export function tightenAudioSilences(samples, sampleRate = 24000, maxSilenceSec = 0.12) {
+  if (!samples || samples.length < sampleRate * 0.3 || maxSilenceSec >= 0.45) return samples;
+  const win = Math.round(sampleRate * 0.02); // 20 ms
+  const maxSilentWins = Math.max(2, Math.round(maxSilenceSec / 0.02));
+  const nWins = Math.floor(samples.length / win);
+  const keep = new Uint8Array(nWins);
+  let silentRun = 0;
+  for (let w = 0; w < nWins; w++) {
+    const off = w * win;
+    let sumSq = 0;
+    for (let i = 0; i < win; i += 2) {
+      const v = samples[off + i];
+      sumSq += v * v;
+    }
+    const rms = Math.sqrt(sumSq / (win / 2));
+    if (rms < 0.0045) {
+      silentRun++;
+      keep[w] = silentRun <= maxSilentWins ? 1 : 0;
+    } else {
+      silentRun = 0;
+      keep[w] = 1;
+    }
+  }
+  const rem = samples.length - nWins * win;
+  let keptWins = 0;
+  for (let w = 0; w < nWins; w++) keptWins += keep[w];
+  if (keptWins === nWins) return samples;
+
+  const out = new Float32Array(keptWins * win + rem);
+  let p = 0;
+  for (let w = 0; w < nWins; w++) {
+    if (keep[w]) {
+      out.set(samples.subarray(w * win, (w + 1) * win), p);
+      p += win;
+    }
+  }
+  if (rem > 0) out.set(samples.subarray(nWins * win), p);
+  return out;
+}
+
+export async function synthesizeCloudNaraBatch(batchText, voice, signal) {
+  const postRes = await fetch(`${NARA_SPACE_API}/call/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: [batchText, voice, true] }),
+    signal,
+  });
+  if (!postRes.ok) throw new Error(`Cloud Nara HTTP ${postRes.status}`);
+  const { event_id: eventId } = await postRes.json();
+  if (!eventId) throw new Error('Cloud Nara missing event_id');
+
+  const sseRes = await fetch(`${NARA_SPACE_API}/call/generate/${encodeURIComponent(eventId)}`, { signal });
+  if (!sseRes.ok) throw new Error(`Cloud Nara stream HTTP ${sseRes.status}`);
+  const sseText = await sseRes.text();
+
+  let audioUrl = null;
+  let errMsg = null;
+  const lines = sseText.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('event: error') && lines[i + 1]?.startsWith('data:')) {
+      try { errMsg = JSON.parse(lines[i + 1].slice(5).trim())?.error || 'Cloud synthesis error'; }
+      catch { errMsg = lines[i + 1].slice(5).trim(); }
+    } else if (lines[i].startsWith('event: complete') && lines[i + 1]?.startsWith('data:')) {
+      const arr = JSON.parse(lines[i + 1].slice(5).trim());
+      audioUrl = arr?.[0]?.url || (arr?.[0]?.path ? `${NARA_SPACE_API}/file=${arr[0].path}` : null);
+    }
+  }
+  if (errMsg) throw new Error(errMsg);
+  if (!audioUrl) throw new Error('Cloud Nara returned no audio URL');
+
+  const wavRes = await fetch(audioUrl, { signal });
+  if (!wavRes.ok) throw new Error(`Cloud Nara audio HTTP ${wavRes.status}`);
+  return await wavRes.arrayBuffer();
 }
 
 function safeCutIndex(clause, limit) {

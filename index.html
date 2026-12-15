@@ -450,7 +450,7 @@
     <select id="ttsEngine">
       <option value="eleven">ElevenLabs — cloud (API key လို)</option>
       <option value="howard">Howard — အခမဲ့၊ ဒီကွန်ပျူတာပေါ်မှာ (Start Howard TTS ဖွင့်ထားရမယ်)</option>
-      <option value="nara">Nara Mini 1 — အခမဲ့၊ Browser ထဲမှာတင် (မြန်မာ + English၊ အသံ ၄ မျိုး)</option>
+      <option value="nara">Nara Mini 1 — အခမဲ့၊ Cloud အမြန် + Offline (မြန်မာ + English၊ အသံ ၄ မျိုး)</option>
     </select>
     <div id="elevenBox">
       <div class="row">
@@ -498,7 +498,12 @@
           </select>
         </div>
       </div>
-      <small class="hint" id="naraHint">Uses Nara Mini v1 by Nara contributors (Kokoro-based Burmese &amp; English TTS, Apache-2.0) — <a href="https://naraaudio.app" target="_blank" rel="noopener">naraaudio.app</a> · <a href="https://huggingface.co/YeeNyunn/nara-mini-v1" target="_blank" rel="noopener">YeeNyunn/nara-mini-v1</a>။ Movie Review / TikTok Hype mode က စကားလုံးကြား ရပ်တန့်သံတွေ ဖယ်ပြီး တကယ့် reviewer ပြောသလို သွက်သွက်လက်လက် အသံထုတ်ပေးပါတယ်။</small>
+      <label>တွက်ချက်မယ့် စနစ်</label>
+      <select id="naraBackend">
+        <option value="cloud" selected>⚡ Cloud အမြန် — Model download ဆွဲစရာမလို (~၃၀–၉၀ စက္ကန့်)</option>
+        <option value="local">📱 Offline Browser — စက်ထဲ model (~185 MB) ဆွဲပြီး တွက်မယ်</option>
+      </select>
+      <small class="hint" id="naraHint">Uses Nara Mini v1 by Nara contributors (Kokoro-based Burmese &amp; English TTS, Apache-2.0) — <a href="https://naraaudio.app" target="_blank" rel="noopener">naraaudio.app</a> · <a href="https://huggingface.co/YeeNyunn/nara-mini-v1" target="_blank" rel="noopener">YeeNyunn/nara-mini-v1</a>။ ⚡ Cloud အမြန် စနစ်က 185 MB model ဆွဲစရာမလိုဘဲ server CPU ပေါ်မှာ တိုက်ရိုက် တွက်ပေးလို့ ၁ မိနစ်ဝန်းကျင်နဲ့ ပြီးပါတယ် (Cloud မရရင် Offline Browser နဲ့ အလိုလို ဆက်ထုတ်ပေးမယ်)။</small>
     </div>
     <label class="check"><input type="checkbox" id="ttsSkipTitle" checked> "ခေါင်းစဉ်:" စာကြောင်းကို အသံမထုတ်ဘူး</label>
     <div class="btns">
@@ -1882,11 +1887,13 @@ if (store.get('tts_engine')) $('ttsEngine').value = store.get('tts_engine');
 if (store.get('howard_url')) $('howardUrl').value = store.get('howard_url');
 if (store.get('nara_voice')) $('naraVoice').value = store.get('nara_voice');
 if (store.get('nara_mode')) $('naraMode').value = store.get('nara_mode');
+if (store.get('nara_backend') && $('naraBackend')) $('naraBackend').value = store.get('nara_backend');
 showEngine();
-$('ttsEngine').onchange = () => { store.set('tts_engine', $('ttsEngine').value); showEngine(); maybePreloadNara(); };
+$('ttsEngine').onchange = () => { store.set('tts_engine', $('ttsEngine').value); showEngine(); };
 $('howardUrl').onchange = () => store.set('howard_url', $('howardUrl').value.trim());
-$('naraVoice').onchange = () => { store.set('nara_voice', $('naraVoice').value); maybePreloadNara(); };
+$('naraVoice').onchange = () => store.set('nara_voice', $('naraVoice').value);
 $('naraMode').onchange = () => store.set('nara_mode', $('naraMode').value);
+if ($('naraBackend')) $('naraBackend').onchange = () => store.set('nara_backend', $('naraBackend').value);
 async function howardReady(){
   let r;
   try{ r = await fetch(howardBase() + '/v1/audio/voices', {cache: 'no-store'}); }
@@ -1979,11 +1986,6 @@ function getNaraWorker(){
   return naraWorker;
 }
 
-function maybePreloadNara(){
-  if (ttsBusy || $('ttsEngine').value !== 'nara') return;
-  try{ getNaraWorker().postMessage({ type: 'preload', voice: $('naraVoice').value }); }catch(e){}
-}
-
 function pcm16ChunksToWavAndBuffer(pcmChunks, sampleRate = 24000, defaultGapSec = 0.14){
   let totalLen = 0;
   for (let i = 0; i < pcmChunks.length; i++){
@@ -2032,6 +2034,69 @@ const NARA_MODE_LABELS = {
   reading: 'စာဖတ်ဟန်',
 };
 
+async function naraMakeCloud(text, voice, mode, modeLabel, t0, box){
+  const nara = await import('./nara_web.js');
+  const cloudCfg = nara.CLOUD_MODE_CONFIG[mode] || nara.CLOUD_MODE_CONFIG.review;
+  const formatted = nara.formatForCloudNara(text, mode);
+  const batches = nara.splitForCloudNara(formatted, 350);
+  if (!batches.length) throw new Error('အသံထုတ်ဖို့ စာသား မတွေ့ပါ');
+
+  const acCtrl = new AbortController();
+  naraCancelFn = () => acCtrl.abort();
+
+  const totalChars = Math.max(1, batches.reduce((n, b) => n + b.length, 0));
+  let doneChars = 0, doneCount = 0;
+  const draw = () => {
+    const pct = Math.min(95, 8 + (doneChars / totalChars) * 87);
+    const sec = (performance.now() - t0) / 1000;
+    $('ttsprogBar').style.width = pct.toFixed(1) + '%';
+    $('ttsprogPct').textContent = Math.floor(pct) + '%';
+    $('ttsprogEta').textContent = `⚡ Nara Cloud (${voice}) အသံထုတ်နေတယ် (${doneCount}/${batches.length})` +
+      (doneChars && sec > 0.5 ? ` · ~${fmtDur(sec / doneChars * (totalChars - doneChars))} ကျန်` : '…');
+  };
+  draw();
+  const timer = setInterval(draw, 350);
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  try{
+    const results = new Array(batches.length);
+    let cursor = 0;
+    // Run 2 Cloud batches concurrently for ~2x faster turnaround (<60s for full 3-min script)
+    const concurrency = Math.min(2, batches.length);
+    await Promise.all(Array.from({ length: concurrency }, async () => {
+      while (cursor < batches.length) {
+        const idx = cursor++;
+        const wavAb = await nara.synthesizeCloudNaraBatch(batches[idx], voice, acCtrl.signal);
+        const decoded = await ac.decodeAudioData(wavAb);
+        const tightened = nara.tightenAudioSilences(decoded.getChannelData(0), decoded.sampleRate, cloudCfg.maxSilenceSec);
+        const cleanBuf = new AudioBuffer({ length: Math.max(1, tightened.length), numberOfChannels: 1, sampleRate: decoded.sampleRate });
+        cleanBuf.getChannelData(0).set(tightened);
+        results[idx] = cleanBuf;
+        doneChars += batches[idx].length;
+        doneCount++;
+        draw();
+      }
+    }));
+
+    const joined = joinAudioBuffers(results, cloudCfg.batchGapSec);
+    const paced = Math.abs(cloudCfg.pace - 1) >= 0.01 ? timeStretch(joined, cloudCfg.pace) : joined;
+    ttsWords = null;
+    ttsRedone = 0;
+    ttsRaw = wavBlob(paced); ttsRawBuf = paced; ttsOwnName = ''; ttsBaseSpeed = 1;
+    await applyTtsSpeed();
+    clearInterval(timer);
+    $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
+    $('ttsprogEta').textContent = `ပြီးပြီ · ${fmtDur((performance.now() - t0) / 1000)} ကြာတယ်`; box.classList.add('done');
+    const finalDur = paced.duration / (+$('ttsSpeed').value || 1);
+    $('ttsStatus').textContent = `✓ Nara Mini 1 ⚡Cloud (${voice} · ${modeLabel}) · ${fmt(finalDur).replace(/^00:/, '')} · ${(+$('ttsSpeed').value).toFixed(2)}× — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
+  }catch(err){
+    clearInterval(timer);
+    if (acCtrl.signal.aborted) throw new Error('CANCELLED');
+    throw err;
+  }finally{
+    try{ ac.close(); }catch(e){}
+  }
+}
+
 async function naraMake(text){
   ttsBusy = true; refreshButtons(); $('ttsStatus').textContent = ''; $('ttsSaveBox').hidden = true;
   $('ttsStop').hidden = false;
@@ -2039,9 +2104,33 @@ async function naraMake(text){
   const t0 = performance.now();
   const voice = $('naraVoice').value;
   const mode = $('naraMode') ? $('naraMode').value : 'review';
+  const backend = $('naraBackend') ? $('naraBackend').value : 'cloud';
   const synthSpeed = +$('ttsSpeed').value || 1;
   const modeLabel = NARA_MODE_LABELS[mode] || mode;
-  let phaseMsg = 'Nara Mini 1 worker ကို စတင်နေတယ်…';
+
+  if (backend === 'cloud' && navigator.onLine !== false) {
+    try {
+      await naraMakeCloud(text, voice, mode, modeLabel, t0, box);
+      $('ttsStop').hidden = true;
+      naraCancelFn = null;
+      ttsBusy = false;
+      refreshButtons();
+      return;
+    } catch (cloudErr) {
+      if (cloudErr && cloudErr.message === 'CANCELLED') {
+        $('ttsprog').hidden = true;
+        $('ttsStatus').textContent = '⏹ အသံထုတ်တာကို ရပ်လိုက်ပြီ';
+        $('ttsStop').hidden = true;
+        naraCancelFn = null;
+        ttsBusy = false;
+        refreshButtons();
+        return;
+      }
+      console.warn('Nara Cloud fallback to local Worker:', cloudErr);
+    }
+  }
+
+  let phaseMsg = 'Nara Mini 1 Offline worker ကို စတင်နေတယ်…';
   let doneChars = 0, total = 1, partNo = 0, totalParts = 0, synthT0 = 0, dlPct = 2, didDownload = false, wasmThreads = 1;
   const draw = () => {
     const base = didDownload ? 35 : 16, span = didDownload ? 63 : 82;
@@ -3439,11 +3528,10 @@ function renderFilePicker(files, meta){
 
 /* ---------- installable app (PWA) + Cross-Origin Isolation for multi-threaded WASM ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')){
-  const bootAt = performance.now();
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    // Seamless 1-time reload right after SW activates on startup so SharedArrayBuffer (4-6x faster Nara TTS) turns on
-    if (!window.crossOriginIsolated && performance.now() - bootAt < 4000 && (typeof ttsBusy === 'undefined' || !ttsBusy) && !sessionStorage.getItem('coi_v5')) {
-      sessionStorage.setItem('coi_v5', '1');
+    const idle = (typeof ttsBusy === 'undefined' || !ttsBusy) && !($('srt') && $('srt').value.trim());
+    if (!window.crossOriginIsolated && idle && !sessionStorage.getItem('coi_v6')) {
+      sessionStorage.setItem('coi_v6', '1');
       location.reload();
     }
   });
@@ -3482,7 +3570,6 @@ function showTab(t){
   document.querySelectorAll('#tabs button').forEach(b => { const on = b.dataset.tab === t; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
   document.querySelector(`#tabs button[data-tab="${t}"]`)?.scrollIntoView({inline:'nearest', block:'nearest'});
   scrollTo({top: 0});
-  if (t === 'video') maybePreloadNara();
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => showTab(b.dataset.go));

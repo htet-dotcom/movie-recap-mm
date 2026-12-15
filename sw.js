@@ -2,7 +2,7 @@
 // Lets the installed app open without a connection, and adds Cross-Origin-Isolation
 // (COOP + COEP: credentialless) on supporting browsers so Nara Mini 1 ONNX WASM can run
 // across 4–6 CPU threads via SharedArrayBuffer (~3x faster speech generation).
-const CACHE = 'recap-mm-v5';
+const CACHE = 'recap-mm-v6';
 const SHELL = ['./', './index.html', './nara_web.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './qr-telegram.png'];
 const CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
