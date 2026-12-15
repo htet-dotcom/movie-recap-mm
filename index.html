@@ -450,6 +450,7 @@
     <select id="ttsEngine">
       <option value="eleven">ElevenLabs — cloud (API key လို)</option>
       <option value="howard">Howard — အခမဲ့၊ ဒီကွန်ပျူတာပေါ်မှာ (Start Howard TTS ဖွင့်ထားရမယ်)</option>
+      <option value="nara">Nara Mini 1 — အခမဲ့၊ Browser ထဲမှာတင် (မြန်မာ + English၊ အသံ ၄ မျိုး)</option>
     </select>
     <div id="elevenBox">
       <div class="row">
@@ -474,6 +475,16 @@
         <div><button id="howardCheck" type="button" class="ghost">🔌 ချိတ်ကြည့်မယ်</button></div>
       </div>
       <small class="hint" id="howardHint">aungzaythant/Howard-0.6B (Apache-2.0) — ကွန်ပျူတာပေါ်က "Start Howard TTS" ကို အရင်ဖွင့်ပါ။ CPU နဲ့မို့ အသံ ၁ မိနစ်စာကို ၂–၃ မိနစ်လောက် ကြာတယ်။ Chrome က "ဒီစက်ပေါ်က app တွေကို သုံးခွင့်" မေးရင် Allow နှိပ်ပါ။</small>
+    </div>
+    <div id="naraBox" hidden>
+      <label>Voice (Nara Mini v1)</label>
+      <select id="naraVoice">
+        <option value="shoon">Shoon — မိန်းကလေး (မြန်မာ + English)</option>
+        <option value="thazin">Thazin — မိန်းကလေး (မြန်မာ + English)</option>
+        <option value="ko-banyar">Ko Banyar — ယောက်ျားလေး (မြန်မာ + English)</option>
+        <option value="htet-myat">Htet Myat — ယောက်ျားလေး (မြန်မာ + English)</option>
+      </select>
+      <small class="hint" id="naraHint">Uses Nara Mini v1 by Nara contributors (Kokoro-based Burmese &amp; English TTS, Apache-2.0) — <a href="https://naraaudio.app" target="_blank" rel="noopener">naraaudio.app</a> · <a href="https://huggingface.co/YeeNyunn/nara-mini-v1" target="_blank" rel="noopener">YeeNyunn/nara-mini-v1</a>။ ဘာ software မှ install စရာမလိုဘဲ browser ထဲမှာတင် အလုပ်လုပ်ပါတယ်။ ပထမဆုံးအကြိမ်သုံးရင် model (~190 MB) ကို browser cache ထဲ တစ်ခါပဲ download ဆွဲပါမယ်။</small>
     </div>
     <label class="check"><input type="checkbox" id="ttsSkipTitle" checked> "ခေါင်းစဉ်:" စာကြောင်းကို အသံမထုတ်ဘူး</label>
     <div class="btns"><button id="ttsMake" type="button">🎙️ Script ကို အသံထုတ်မယ်</button></div>
@@ -1845,14 +1856,18 @@ let ttsBlob = null, ttsUrl = '', ttsRedone = 0;
    with the voice "howard" registered. CPU only, so speech is made ~2× slower than real time. ---------- */
 const howardBase = () => ($('howardUrl').value.trim() || 'http://127.0.0.1:8765').replace(/\/+$/, '');
 function showEngine(){
-  const h = $('ttsEngine').value === 'howard';
-  $('elevenBox').hidden = h; $('howardBox').hidden = !h;
+  const e = $('ttsEngine').value;
+  $('elevenBox').hidden = e !== 'eleven';
+  $('howardBox').hidden = e !== 'howard';
+  $('naraBox').hidden = e !== 'nara';
 }
 if (store.get('tts_engine')) $('ttsEngine').value = store.get('tts_engine');
 if (store.get('howard_url')) $('howardUrl').value = store.get('howard_url');
+if (store.get('nara_voice')) $('naraVoice').value = store.get('nara_voice');
 showEngine();
 $('ttsEngine').onchange = () => { store.set('tts_engine', $('ttsEngine').value); showEngine(); };
 $('howardUrl').onchange = () => store.set('howard_url', $('howardUrl').value.trim());
+$('naraVoice').onchange = () => store.set('nara_voice', $('naraVoice').value);
 async function howardReady(){
   let r;
   try{ r = await fetch(howardBase() + '/v1/audio/voices', {cache: 'no-store'}); }
@@ -1910,12 +1925,7 @@ async function howardMake(text){
       bufs.push(best.buf);
       doneChars += parts[i].length;
     }
-    // join the pieces with a short pause between them
-    const sr = bufs[0].sampleRate, gap = Math.round(sr * 0.25);
-    const len = bufs.reduce((n, b) => n + b.length, 0) + gap * (bufs.length - 1);
-    const all = new AudioBuffer({length: len, numberOfChannels: 1, sampleRate: sr});
-    const out = all.getChannelData(0); let p = 0;
-    bufs.forEach((b, i) => { out.set(b.getChannelData(0), p); p += b.length + (i < bufs.length - 1 ? gap : 0); });
+    const all = joinAudioBuffers(bufs, 0.25);
     ttsWords = null;                       // no word timings from Howard: captions follow character counts
     ttsRedone = redone;
     ttsRaw = wavBlob(all); ttsRawBuf = all; ttsOwnName = '';
@@ -1924,6 +1934,75 @@ async function howardMake(text){
     $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
     $('ttsprogEta').textContent = `ပြီးပြီ · ${fmtDur((performance.now() - t0) / 1000)} ကြာတယ်`; box.classList.add('done');
     $('ttsStatus').textContent = `✓ Howard · ${fmt(all.duration).replace(/^00:/, '')} · ${(+$('ttsSpeed').value).toFixed(2)}×${redone ? ` · အပိုင်း ${redone} ခု ပြန်ထုတ်ထားတယ်` : ''} — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
+  }catch(e){
+    clearInterval(timer); $('ttsprogEta').textContent = 'မရပါ';
+    $('ttsStatus').textContent = 'အသံမထုတ်နိုင်ပါ: ' + e.message;
+  }finally{ ac.close(); ttsBusy = false; refreshButtons(); }
+}
+function joinAudioBuffers(bufs, gapSec = 0.25){
+  const sr = bufs[0].sampleRate, gap = Math.round(sr * gapSec);
+  const len = bufs.reduce((n, b) => n + b.length, 0) + gap * (bufs.length - 1);
+  const all = new AudioBuffer({length: len, numberOfChannels: 1, sampleRate: sr});
+  const out = all.getChannelData(0); let p = 0;
+  bufs.forEach((b, i) => { out.set(b.getChannelData(0), p); p += b.length + (i < bufs.length - 1 ? gap : 0); });
+  return all;
+}
+
+/* ---------- 🆓 Nara Mini v1 (YeeNyunn/nara-mini-v1, Apache-2.0): 100% browser-side Burmese + English TTS.
+   Runs directly in the browser via onnxruntime-web (WASM) + CacheStorage — no .bat or local server needed. ---------- */
+async function naraMake(text){
+  ttsBusy = true; refreshButtons(); $('ttsStatus').textContent = ''; $('ttsSaveBox').hidden = true;
+  const box = $('ttsprog'); box.hidden = false; box.classList.remove('done');
+  const t0 = performance.now();
+  const voice = $('naraVoice').value;
+  let phaseMsg = 'Nara Mini 1 ကို စတင်နေတယ်…';
+  let doneChars = 0, total = 1, partNo = 0, totalParts = 0;
+  const draw = () => {
+    const pct = totalParts ? Math.min(97, doneChars / total * 100) : 5;
+    const sec = (performance.now() - t0) / 1000;
+    $('ttsprogBar').style.width = pct.toFixed(1) + '%'; $('ttsprogPct').textContent = Math.floor(pct) + '%';
+    $('ttsprogEta').textContent = totalParts
+      ? `Nara Mini 1 (${voice}) အသံထုတ်နေတယ် (${partNo}/${totalParts})` + (doneChars ? ` · ~${fmtDur(sec / doneChars * (total - doneChars))} ကျန်` : '')
+      : phaseMsg;
+  };
+  const timer = setInterval(draw, 350);
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  try{
+    const nara = await import('./nara_web.js');
+    await nara.preloadNaraVoice(voice, info => {
+      if (info.phase === 'download') {
+        const mb = (info.loaded / 1048576).toFixed(1);
+        const totMb = info.total ? `/${(info.total / 1048576).toFixed(0)} MB` : ' MB';
+        phaseMsg = `Model download ဆွဲနေတယ် (${info.file}: ${mb}${totMb})…`;
+      } else if (info.phase === 'init') {
+        phaseMsg = 'ONNX model ကို ဖွင့်နေတယ်…';
+      }
+      draw();
+    });
+    const parts = nara.splitNaraSpeech(text, 180);
+    total = Math.max(1, parts.reduce((n, p) => n + p.length, 0));
+    totalParts = parts.length;
+    const bufs = [];
+    for (let i = 0; i < parts.length; i++){
+      partNo = i + 1;
+      const samples = await nara.synthesizeNaraPiece(parts[i], voice);
+      if (samples && samples.length){
+        const buf = ac.createBuffer(1, samples.length, nara.NARA_SAMPLE_RATE);
+        buf.getChannelData(0).set(samples);
+        bufs.push(buf);
+      }
+      doneChars += parts[i].length;
+    }
+    if (!bufs.length) throw new Error('အသံထုတ်ဖို့ စာသား မတွေ့ပါ');
+    const all = joinAudioBuffers(bufs, 0.2);
+    ttsWords = null;
+    ttsRedone = 0;
+    ttsRaw = wavBlob(all); ttsRawBuf = all; ttsOwnName = '';
+    await applyTtsSpeed();
+    clearInterval(timer);
+    $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
+    $('ttsprogEta').textContent = `ပြီးပြီ · ${fmtDur((performance.now() - t0) / 1000)} ကြာတယ်`; box.classList.add('done');
+    $('ttsStatus').textContent = `✓ Nara Mini 1 (${voice}) · ${fmt(all.duration).replace(/^00:/, '')} · ${(+$('ttsSpeed').value).toFixed(2)}× — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
   }catch(e){
     clearInterval(timer); $('ttsprogEta').textContent = 'မရပါ';
     $('ttsStatus').textContent = 'အသံမထုတ်နိုင်ပါ: ' + e.message;
@@ -1953,6 +2032,7 @@ $('ttsMake').onclick = async () => {
   const text = ttsText();
   if (!text) return $('ttsStatus').textContent = 'Script tab မှာ script အရင်ထုတ်ပါ (ဒါမှမဟုတ် paste လုပ်ပါ)';
   if ($('ttsEngine').value === 'howard') return howardMake(text);
+  if ($('ttsEngine').value === 'nara') return naraMake(text);
   if (!proxy()) return $('ttsStatus').textContent = 'Proxy (Cloudflare worker) လိုတယ်';
   ttsBusy = true; refreshButtons(); $('ttsStatus').textContent = ''; $('ttsSaveBox').hidden = true;
   // progress: the mp3 arrives as a stream; 128 kbps ≈ 16 KB per second of speech, ~600 Burmese characters a minute

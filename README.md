@@ -50,6 +50,13 @@ Video tab → **အသံစနစ်: Howard** ရွေးရင် ElevenLabs
 - App ကို **အဲ့ဒီကွန်ပျူတာပေါ်က browser** နဲ့ပဲ ဖွင့်ရမယ် — ဖုန်းကနေ `127.0.0.1` (ကွန်ပျူတာ) ကို မမြင်ရဘူး
 - CPU နဲ့မို့ အသံ ၁ မိနစ်စာ ≈ ၂–၃ မိနစ် ကြာတယ်။ Word-by-word caption timing မပါ (စာလုံးအရေအတွက်နဲ့ ချိန်တယ်)
 
+## အခမဲ့ မြန်မာ + English အသံ — Nara Mini 1 (Browser ထဲမှာတင်)
+Video tab → **အသံစနစ်: Nara Mini 1** ရွေးရင် ဘာ software / `.bat` မှ run စရာမလိုဘဲ browser ထဲမှာတင် Kokoro-based ONNX model နဲ့ အသံ ၄ မျိုး (`shoon`, `thazin`, `ko-banyar`, `htet-myat`) ထုတ်နိုင်တယ်။
+- Model: Uses Nara Mini v1 by Nara contributors ([YeeNyunn/nara-mini-v1](https://huggingface.co/YeeNyunn/nara-mini-v1), [naraaudio.app](https://naraaudio.app), Apache-2.0)
+- `onnxruntime-web` (WASM) နဲ့ browser ထဲမှာတင် အလုပ်လုပ်တယ် (GitHub Pages / ဖုန်း / ကွန်ပျူတာ အကုန်သုံးနိုင်)
+- ပထမဆုံးအကြိမ်သုံးရင် ONNX model (~190 MB) ကို browser cache (`CacheStorage`) ထဲ တစ်ခါပဲ download ဆွဲပြီး နောက်ပိုင်း အလိုလို ပြန်သုံးမယ်
+- မြန်မာစာ + English စာလုံး + ကိန်းဂဏန်းတွေကို အသံထွက်ပေးတယ်
+
 ## Script ထုတ်ပုံ
 1. ② မှာ subtitle ရှာ (သို့) `.srt` ဖိုင်ထည့် → ရုပ်ရှင်နာမည် စစ်ကြည့်
 2. ③ မှာ အရှည် / လေသံ ရွေးပြီး **✨ ထုတ်မယ်** နှိပ်
@@ -67,6 +74,7 @@ Key ကို repo ထဲမှာ ဘယ်တော့မှ မရေးထ�
 ## ဖိုင်တွေ
 ```
 index.html   ← app တစ်ခုလုံး (HTML + CSS + JS)
+nara_web.js  ← Nara Mini 1 browser-only ONNX + Burmese G2P module
 worker.js    ← Cloudflare Worker proxy (မထားလည်းရ)
 .nojekyll    ← GitHub Pages အတွက်
 ```
