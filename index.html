@@ -477,14 +477,28 @@
       <small class="hint" id="howardHint">aungzaythant/Howard-0.6B (Apache-2.0) — ကွန်ပျူတာပေါ်က "Start Howard TTS" ကို အရင်ဖွင့်ပါ။ CPU နဲ့မို့ အသံ ၁ မိနစ်စာကို ၂–၃ မိနစ်လောက် ကြာတယ်။ Chrome က "ဒီစက်ပေါ်က app တွေကို သုံးခွင့်" မေးရင် Allow နှိပ်ပါ။</small>
     </div>
     <div id="naraBox" hidden>
-      <label>Voice (Nara Mini v1)</label>
-      <select id="naraVoice">
-        <option value="shoon">Shoon — မိန်းကလေး (မြန်မာ + English)</option>
-        <option value="thazin">Thazin — မိန်းကလေး (မြန်မာ + English)</option>
-        <option value="ko-banyar">Ko Banyar — ယောက်ျားလေး (မြန်မာ + English)</option>
-        <option value="htet-myat">Htet Myat — ယောက်ျားလေး (မြန်မာ + English)</option>
-      </select>
-      <small class="hint" id="naraHint">Uses Nara Mini v1 by Nara contributors (Kokoro-based Burmese &amp; English TTS, Apache-2.0) — <a href="https://naraaudio.app" target="_blank" rel="noopener">naraaudio.app</a> · <a href="https://huggingface.co/YeeNyunn/nara-mini-v1" target="_blank" rel="noopener">YeeNyunn/nara-mini-v1</a>။ ဘာ software မှ install စရာမလိုဘဲ browser ထဲမှာတင် အလုပ်လုပ်ပါတယ်။ ပထမဆုံးအကြိမ်သုံးရင် model (~190 MB) ကို browser cache ထဲ တစ်ခါပဲ download ဆွဲပါမယ်။</small>
+      <div class="row">
+        <div>
+          <label>Voice (Nara Mini v1)</label>
+          <select id="naraVoice">
+            <option value="ko-banyar">Ko Banyar — ယောက်ျားလေး (Movie Narrator)</option>
+            <option value="htet-myat">Htet Myat — ယောက်ျားလေး (တည်ငြိမ်/လေးနက်)</option>
+            <option value="shoon">Shoon — မိန်းကလေး (ကြည်လင်/သွက်လက်)</option>
+            <option value="thazin">Thazin — မိန်းကလေး (နူးညံ့/ပုံပြော)</option>
+          </select>
+        </div>
+        <div>
+          <label>ပြောပုံ Mode</label>
+          <select id="naraMode">
+            <option value="review" selected>🎬 Movie Review — သွက်လက်၊ ဆွဲဆောင်မှုရှိ (အကြံပြု)</option>
+            <option value="hype">🔥 TikTok Hype — အရှိန်မြန်၊ Hook အားပြင်း</option>
+            <option value="recap">🎭 ဇာတ်လမ်းပြော (Recap) — သဘာဝကျကျ ပုံပြောဟန်</option>
+            <option value="suspense">🌑 သည်းထိတ်ရင်ဖို — လေးနက်၊ ရင်ခုန်စရာ</option>
+            <option value="reading">📖 ပုံမှန် စာဖတ်ဟန် — မူရင်းအနှေး</option>
+          </select>
+        </div>
+      </div>
+      <small class="hint" id="naraHint">Uses Nara Mini v1 by Nara contributors (Kokoro-based Burmese &amp; English TTS, Apache-2.0) — <a href="https://naraaudio.app" target="_blank" rel="noopener">naraaudio.app</a> · <a href="https://huggingface.co/YeeNyunn/nara-mini-v1" target="_blank" rel="noopener">YeeNyunn/nara-mini-v1</a>။ Movie Review / TikTok Hype mode က စကားလုံးကြား ရပ်တန့်သံတွေ ဖယ်ပြီး တကယ့် reviewer ပြောသလို သွက်သွက်လက်လက် အသံထုတ်ပေးပါတယ်။</small>
     </div>
     <label class="check"><input type="checkbox" id="ttsSkipTitle" checked> "ခေါင်းစဉ်:" စာကြောင်းကို အသံမထုတ်ဘူး</label>
     <div class="btns">
@@ -1867,10 +1881,12 @@ function showEngine(){
 if (store.get('tts_engine')) $('ttsEngine').value = store.get('tts_engine');
 if (store.get('howard_url')) $('howardUrl').value = store.get('howard_url');
 if (store.get('nara_voice')) $('naraVoice').value = store.get('nara_voice');
+if (store.get('nara_mode')) $('naraMode').value = store.get('nara_mode');
 showEngine();
 $('ttsEngine').onchange = () => { store.set('tts_engine', $('ttsEngine').value); showEngine(); };
 $('howardUrl').onchange = () => store.set('howard_url', $('howardUrl').value.trim());
 $('naraVoice').onchange = () => store.set('nara_voice', $('naraVoice').value);
+$('naraMode').onchange = () => store.set('nara_mode', $('naraMode').value);
 async function howardReady(){
   let r;
   try{ r = await fetch(howardBase() + '/v1/audio/voices', {cache: 'no-store'}); }
@@ -1963,19 +1979,38 @@ function getNaraWorker(){
   return naraWorker;
 }
 
-function pcm16ChunksToAudioBuffer(pcmChunks, sampleRate = 24000, gapSec = 0.2){
-  const gap = Math.round(sampleRate * gapSec);
-  const totalLen = pcmChunks.reduce((n, c) => n + c.length, 0) + gap * Math.max(0, pcmChunks.length - 1);
-  const all = new AudioBuffer({ length: totalLen, numberOfChannels: 1, sampleRate });
+function pcm16ChunksToAudioBuffer(pcmChunks, sampleRate = 24000, defaultGapSec = 0.14){
+  let totalLen = 0;
+  for (let i = 0; i < pcmChunks.length; i++){
+    const item = pcmChunks[i];
+    totalLen += item.pcm.length;
+    if (i < pcmChunks.length - 1){
+      const g = typeof item.gapAfterSec === 'number' ? item.gapAfterSec : defaultGapSec;
+      totalLen += Math.round(sampleRate * Math.max(0, g));
+    }
+  }
+  const all = new AudioBuffer({ length: Math.max(1, totalLen), numberOfChannels: 1, sampleRate });
   const out = all.getChannelData(0);
   let p = 0;
   for (let i = 0; i < pcmChunks.length; i++){
-    const src = pcmChunks[i];
+    const item = pcmChunks[i], src = item.pcm;
     for (let k = 0; k < src.length; k++) out[p + k] = src[k] / 32768;
-    p += src.length + (i < pcmChunks.length - 1 ? gap : 0);
+    p += src.length;
+    if (i < pcmChunks.length - 1){
+      const g = typeof item.gapAfterSec === 'number' ? item.gapAfterSec : defaultGapSec;
+      p += Math.round(sampleRate * Math.max(0, g));
+    }
   }
   return all;
 }
+
+const NARA_MODE_LABELS = {
+  review: 'Movie Review',
+  hype: 'TikTok Hype',
+  recap: 'Recap',
+  suspense: 'Suspense',
+  reading: 'စာဖတ်ဟန်',
+};
 
 async function naraMake(text){
   ttsBusy = true; refreshButtons(); $('ttsStatus').textContent = ''; $('ttsSaveBox').hidden = true;
@@ -1983,6 +2018,8 @@ async function naraMake(text){
   const box = $('ttsprog'); box.hidden = false; box.classList.remove('done');
   const t0 = performance.now();
   const voice = $('naraVoice').value;
+  const mode = $('naraMode') ? $('naraMode').value : 'review';
+  const modeLabel = NARA_MODE_LABELS[mode] || mode;
   let phaseMsg = 'Nara Mini 1 worker ကို စတင်နေတယ်…';
   let doneChars = 0, total = 1, partNo = 0, totalParts = 0, synthT0 = 0, dlPct = 2, didDownload = false;
   const draw = () => {
@@ -2049,7 +2086,7 @@ async function naraMake(text){
           draw();
         } else if (msg.type === 'chunk'){
           if (msg.pcmBuffer && msg.pcmBuffer.byteLength > 0){
-            chunks.push(new Int16Array(msg.pcmBuffer));
+            chunks.push({ pcm: new Int16Array(msg.pcmBuffer), gapAfterSec: msg.gapAfterSec });
           }
           doneChars += msg.chars || 0;
           partNo = Math.min(totalParts, (msg.partNo || 0) + 1);
@@ -2063,11 +2100,11 @@ async function naraMake(text){
         }
       };
 
-      w.postMessage({ type: 'synthesize', id, text, voice });
+      w.postMessage({ type: 'synthesize', id, text, voice, mode });
     });
 
     if (!pcmChunks.length) throw new Error('အသံထုတ်ဖို့ စာသား မတွေ့ပါ');
-    const all = pcm16ChunksToAudioBuffer(pcmChunks, 24000, 0.2);
+    const all = pcm16ChunksToAudioBuffer(pcmChunks, 24000);
     ttsWords = null;
     ttsRedone = 0;
     ttsRaw = wavBlob(all); ttsRawBuf = all; ttsOwnName = '';
@@ -2075,7 +2112,7 @@ async function naraMake(text){
     clearInterval(timer);
     $('ttsprogBar').style.width = '100%'; $('ttsprogPct').textContent = '100%';
     $('ttsprogEta').textContent = `ပြီးပြီ · ${fmtDur((performance.now() - t0) / 1000)} ကြာတယ်`; box.classList.add('done');
-    $('ttsStatus').textContent = `✓ Nara Mini 1 (${voice}) · ${fmt(all.duration).replace(/^00:/, '')} · ${(+$('ttsSpeed').value).toFixed(2)}× — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
+    $('ttsStatus').textContent = `✓ Nara Mini 1 (${voice} · ${modeLabel}) · ${fmt(all.duration).replace(/^00:/, '')} · ${(+$('ttsSpeed').value).toFixed(2)}× — အောက်က video အတွက် အလိုလို ထည့်ပြီးပြီ`;
   }catch(e){
     clearInterval(timer);
     if (e && e.message === 'CANCELLED'){

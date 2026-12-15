@@ -19,6 +19,88 @@ export const NARA_VOICES = [
   { id: 'htet-myat', label: 'Htet Myat — ယောက်ျားလေး (မြန်မာ + English)' },
 ];
 
+export const NARA_MODES = {
+  review: {
+    id: 'review',
+    speechDur: 0.86,
+    commaDur: 0.48,
+    endDur: 0.88,
+    minSpaceSyls: 6,
+    expressiveBlend: 0.85,
+    prosodyGain: 1.05,
+    sentenceBySentence: true,
+    maxChars: 95,
+    gapNormal: 0.11,
+    gapHook: 0.22,
+    gapPara: 0.28,
+    questionLift: true,
+  },
+  hype: {
+    id: 'hype',
+    speechDur: 0.80,
+    commaDur: 0.40,
+    endDur: 0.82,
+    minSpaceSyls: 8,
+    expressiveBlend: 1.0,
+    prosodyGain: 1.08,
+    sentenceBySentence: true,
+    maxChars: 95,
+    gapNormal: 0.08,
+    gapHook: 0.18,
+    gapPara: 0.22,
+    questionLift: true,
+  },
+  recap: {
+    id: 'recap',
+    speechDur: 0.91,
+    commaDur: 0.60,
+    endDur: 0.94,
+    minSpaceSyls: 5,
+    expressiveBlend: 0.65,
+    prosodyGain: 1.03,
+    sentenceBySentence: true,
+    maxChars: 100,
+    gapNormal: 0.14,
+    gapHook: 0.25,
+    gapPara: 0.32,
+    questionLift: true,
+  },
+  suspense: {
+    id: 'suspense',
+    speechDur: 0.95,
+    commaDur: 0.76,
+    endDur: 1.12,
+    minSpaceSyls: 4,
+    expressiveBlend: 0.70,
+    prosodyGain: 1.06,
+    sentenceBySentence: true,
+    maxChars: 95,
+    gapNormal: 0.20,
+    gapHook: 0.34,
+    gapPara: 0.42,
+    questionLift: true,
+  },
+  reading: {
+    id: 'reading',
+    speechDur: 1.00,
+    commaDur: 1.00,
+    endDur: 1.00,
+    minSpaceSyls: 1,
+    expressiveBlend: 0.0,
+    prosodyGain: 1.00,
+    sentenceBySentence: false,
+    maxChars: 110,
+    gapNormal: 0.20,
+    gapHook: 0.20,
+    gapPara: 0.25,
+    questionLift: false,
+  },
+};
+
+export function getNaraMode(mode) {
+  return NARA_MODES[mode] || NARA_MODES.review;
+}
+
 // ---------- 1. Low-memory cached fetch with throttled progress ----------
 async function fetchCached(url, onBytes) {
   const hasCache = typeof caches !== 'undefined';
@@ -303,7 +385,7 @@ function finalClass(c) {
   if (c === 'ဉ') return 'F_NY';
   return null;
 }
-const PUNCT = { '၊':',', '။':'.', ',':',', '.':'.', '?':'?', '!':'!', ' ':' ' };
+const PUNCT = { '၊':',', '။':'.', ',':',', '.':'.', '?':'?', '!':'!', '…':'.', '—':',', '–':',', ';':',', ':':',', ' ':' ' };
 const SYL_RE = new RegExp(`^([${CONS}])([ျြွှ]*)([ါာိီုူေဲ]*)(?:([${CONS}])်)?(ံ?)(့?)(း?)(့?)$`);
 const VOWEL_ORDER = 'ေိီုူာဲ';
 
@@ -396,7 +478,7 @@ const MIDSYL = new Set('ါာိီုူေဲံ့း်ျြွှ');
 const EN_RE = /[A-Za-zæðθŋʒɐ-ʯᵻˈˌː]/;
 const TOK_WORD_RE = /^[^\W\d_]/u;
 
-function g2pBurmese(text, lex, lexKeys, minedV, minedS) {
+function g2pBurmese(text, lex, lexKeys, minedV, minedS, minSpaceSyls = 1) {
   text = normalizeBurmese(text).replace(/ော်|ေါ်/g, '\ue001');
   const out = [], chunks = [];
   let i = 0, n = text.length;
@@ -452,19 +534,29 @@ function g2pBurmese(text, lex, lexKeys, minedV, minedS) {
 
   const isEn = tok => !tok.includes('-') && EN_RE.test(tok);
   const merged = [];
+  let sylsSincePause = 0;
   for (let idx = 0; idx < out.length; idx++) {
     const tok = out[idx];
     if (tok === ' ') {
       let nxt = null;
       for (let k = idx + 1; k < out.length; k++) { if (out[k] !== ' ') { nxt = out[k]; break; } }
       const prev = merged[merged.length - 1];
-      if (merged.length && !',.?!'.includes(prev) && !isEn(prev) && (nxt === null || !isEn(nxt))) merged.push(',');
+      if (merged.length && !',.?!'.includes(prev) && !isEn(prev) && (nxt === null || !isEn(nxt))) {
+        if (sylsSincePause >= minSpaceSyls) {
+          merged.push(',');
+          sylsSincePause = 0;
+        }
+      }
     } else if ('.?!,'.includes(tok)) {
       const prev = merged[merged.length - 1];
       if (merged.length && prev === ',') merged[merged.length - 1] = tok;
       else if (merged.length && '.?!'.includes(prev)) { if (tok !== prev) merged.push(tok); }
       else merged.push(tok);
-    } else merged.push(tok);
+      sylsSincePause = 0;
+    } else {
+      merged.push(tok);
+      sylsSincePause += tok.includes(' ') ? tok.split(/\s+/).length : 1;
+    }
   }
   while (merged.length && merged[merged.length - 1] === ',') merged.pop();
   while (merged.length && ',.?!'.includes(merged[0])) merged.shift();
@@ -484,8 +576,24 @@ function g2pBurmese(text, lex, lexKeys, minedV, minedS) {
   return finalOut.join(' ');
 }
 
-// ---------- 5. Syllable-safe speech chunking ----------
+// ---------- 5. Movie-script punctuation & syllable-safe speech chunking ----------
 const MY_COMBINING = /[\u102b-\u103f\ue001]/;
+const MY_QUESTION_RE = /(လဲ|လား|မလဲ|မလား|ပါလဲ|ပါလား|သလဲ|သလား|ရဲ့လား|ဦးမလဲ|ဦးမလား|ပါ့မလဲ|ပါ့မလား|နော်)\s*။/g;
+
+export function prepareMovieScriptText(text, mode = 'review') {
+  const cfg = getNaraMode(mode);
+  let t = text.replace(/\.{2,}/g, '…');
+  if (cfg.questionLift) {
+    // Give Burmese rhetorical & cliffhanger questions true rising/question prosody ('?')
+    t = t.replace(MY_QUESTION_RE, '$1?');
+  }
+  // Frame quoted movie dialogue cleanly without leaving raw quote chars
+  t = t.replace(/[“"‘]([^”"’\n]{2,120})[”"’]/g, '၊ $1၊ ');
+  t = t.replace(/[“”"‘’]/g, '');
+  t = t.replace(/\s*[—–]\s*/g, '၊ ');
+  return t.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
 function safeCutIndex(clause, limit) {
   let cut = clause.lastIndexOf(' ', limit);
   if (cut > 0) return cut;
@@ -499,29 +607,80 @@ function safeCutIndex(clause, limit) {
 }
 
 export function splitNaraSpeech(text, limit = 100) {
-  const units = [];
-  for (const sentence of text.split(/(?<=[။!?…\n])\s*/)) {
-    for (let clause of sentence.split(/(?<=၊)\s*/)) {
-      clause = clause.trim();
-      while (clause.length > limit) {
-        const cut = safeCutIndex(clause, limit);
-        units.push(clause.slice(0, cut).trim());
-        clause = clause.slice(cut).trim();
+  return splitNaraSpeechPlan(text, 'reading', limit).map(x => x.text);
+}
+
+export function splitNaraSpeechPlan(text, mode = 'review', overrideLimit = 0) {
+  const cfg = getNaraMode(mode);
+  const limit = overrideLimit || cfg.maxChars;
+  const paras = text.split(/\n+/).map(p => p.trim()).filter(Boolean);
+  const plan = [];
+
+  for (let pIdx = 0; pIdx < paras.length; pIdx++) {
+    const sentences = paras[pIdx].split(/(?<=[။!?…])\s*/).map(s => s.trim()).filter(Boolean);
+    const paraUnits = [];
+
+    for (const sentence of sentences) {
+      const isHook = /[!?…]$/.test(sentence);
+      if (sentence.length <= limit) {
+        paraUnits.push({ text: sentence, hook: isHook, endSentence: true });
+        continue;
       }
-      if (clause) units.push(clause);
+      const clauses = sentence.split(/(?<=၊)\s*/).map(c => c.trim()).filter(Boolean);
+      const sub = [];
+      for (let clause of clauses) {
+        while (clause.length > limit) {
+          const cut = safeCutIndex(clause, limit);
+          sub.push(clause.slice(0, cut).trim());
+          clause = clause.slice(cut).trim();
+        }
+        if (clause) sub.push(clause);
+      }
+      // Pack clauses of the SAME long sentence up to limit
+      let cur = '';
+      const packed = [];
+      for (const c of sub) {
+        if (cur && cur.length + 1 + c.length > limit) {
+          packed.push(cur); cur = c;
+        } else {
+          cur = cur ? `${cur} ${c}` : c;
+        }
+      }
+      if (cur) packed.push(cur);
+      for (let k = 0; k < packed.length; k++) {
+        const last = k === packed.length - 1;
+        paraUnits.push({ text: packed[k], hook: last && isHook, endSentence: last });
+      }
     }
-  }
-  const pieces = [];
-  let cur = '';
-  for (const unit of units) {
-    if (cur && cur.length + 1 + unit.length > limit) {
-      pieces.push(cur); cur = unit;
+
+    if (!cfg.sentenceBySentence) {
+      let cur = '';
+      for (let u = 0; u < paraUnits.length; u++) {
+        const item = paraUnits[u];
+        if (cur && cur.length + 1 + item.text.length > limit) {
+          plan.push({ text: cur, gapAfterSec: cfg.gapNormal });
+          cur = item.text;
+        } else {
+          cur = cur ? `${cur} ${item.text}` : item.text;
+        }
+      }
+      if (cur) plan.push({ text: cur, gapAfterSec: pIdx < paras.length - 1 ? cfg.gapPara : 0 });
     } else {
-      cur = cur ? `${cur} ${unit}` : unit;
+      for (let u = 0; u < paraUnits.length; u++) {
+        const item = paraUnits[u];
+        const isLastInPara = u === paraUnits.length - 1;
+        const gap = isLastInPara
+          ? (pIdx < paras.length - 1 ? cfg.gapPara : 0)
+          : !item.endSentence
+            ? Math.max(0.05, cfg.gapNormal * 0.55)
+            : item.hook
+              ? cfg.gapHook
+              : cfg.gapNormal;
+        plan.push({ text: item.text, gapAfterSec: gap });
+      }
     }
   }
-  if (cur) pieces.push(cur);
-  return pieces;
+  return plan;
 }
 
 // ---------- 6. Runtime state: ORT (WASM-only), phonemizer, frontend tables, 1 active voice session ----------
@@ -676,14 +835,15 @@ export async function preloadNaraVoice(voice, onProgress) {
   await getVoiceSession(voice, onProgress);
 }
 
-export async function synthesizeNaraPiecePcm16(piece, voice, onProgress) {
+export async function synthesizeNaraPiecePcm16(piece, voice, onProgress, mode = 'review') {
+  const modeCfg = getNaraMode(mode);
   const [{ ort, metadata, encoder, decoder }, { lex, lexKeys, minedV, minedS }] = await Promise.all([
     getVoiceSession(voice, onProgress),
     getFrontendTables(),
   ]);
 
   const prepared = await enToTokens(replaceNames(piece));
-  const chars = g2pBurmese(prepared, lex, lexKeys, minedV, minedS);
+  const chars = g2pBurmese(prepared, lex, lexKeys, minedV, minedS, modeCfg.minSpaceSyls);
   const tokens = [];
   for (const ch of chars) {
     if (ch in metadata.vocab) tokens.push(metadata.vocab[ch]);
@@ -696,7 +856,19 @@ export async function synthesizeNaraPiecePcm16(piece, voice, onProgress) {
     const d = Math.abs(metadata.centers[i] - tokens.length);
     if (d < bestDiff) { bestDiff = d; bestIdx = i; }
   }
-  const styleArr = new Float32Array(metadata.styles[bestIdx]);
+  const baseStyle = metadata.styles[bestIdx];
+  const expressiveStyle = metadata.styles[0]; // short-utterance conversational prosody bin
+  const styleArr = new Float32Array(baseStyle.length);
+  for (let i = 0; i < baseStyle.length; i++) {
+    if (i < 128) {
+      // Preserve exact acoustic speaker timbre (first 128 dims)
+      styleArr[i] = baseStyle[i];
+    } else {
+      // Blend prosodic half (dims 128..255) toward expressive conversational contour
+      const b = modeCfg.expressiveBlend;
+      styleArr[i] = ((1 - b) * baseStyle[i] + b * expressiveStyle[i]) * modeCfg.prosodyGain;
+    }
+  }
   const styleTensor = new ort.Tensor('float32', styleArr, [1, styleArr.length]);
   const tokIds = new BigInt64Array(tokens.length + 2);
   tokIds[0] = 0n;
@@ -709,10 +881,18 @@ export async function synthesizeNaraPiecePcm16(piece, voice, onProgress) {
     encOut = await encoder.run({ tokens: tokTensor, style: styleTensor });
     const durData = encOut.durations.data;
     const durs = new Array(durData.length);
-    let totalDur = 0;
+    let totalDur = 0, accExact = 0, accInt = 0;
     for (let i = 0; i < durData.length; i++) {
-      const d = Number(durData[i]);
-      if (d < 1) throw new Error('Invalid predicted duration');
+      const raw = Number(durData[i]);
+      if (raw < 1) throw new Error('Invalid predicted duration');
+      const tid = Number(tokIds[i]);
+      let scale = modeCfg.speechDur;
+      if (tid === 3) scale = modeCfg.commaDur;
+      else if (tid === 4 || tid === 5 || tid === 6 || tid === 0) scale = modeCfg.endDur;
+      accExact += raw * scale;
+      let d = Math.round(accExact - accInt);
+      if (d < 1) d = 1;
+      accInt += d;
       durs[i] = d;
       totalDur += d;
     }
@@ -761,22 +941,31 @@ if (IS_WORKER) {
   self.onmessage = async (e) => {
     const msg = e.data || {};
     if (msg.type !== 'synthesize') return;
-    const { id, text, voice } = msg;
+    const { id, text, voice, mode = 'review' } = msg;
     try {
       await preloadNaraVoice(voice, info => {
         self.postMessage({ type: 'progress', id, info });
       });
-      // Verbalize numbers BEFORE chunking so expanded Burmese number words never overflow 508 phonemes
-      const verbalized = verbalizeNumbers(text);
-      const parts = splitNaraSpeech(verbalized, 100);
-      const totalChars = Math.max(1, parts.reduce((n, p) => n + p.length, 0));
-      self.postMessage({ type: 'started', id, totalParts: parts.length, totalChars });
+      // Verbalize numbers & prepare movie script phrasing BEFORE chunking
+      const scripted = prepareMovieScriptText(verbalizeNumbers(text), mode);
+      const plan = splitNaraSpeechPlan(scripted, mode);
+      const totalChars = Math.max(1, plan.reduce((n, p) => n + p.text.length, 0));
+      self.postMessage({ type: 'started', id, totalParts: plan.length, totalChars });
 
-      for (let i = 0; i < parts.length; i++) {
-        const pcm16 = await synthesizeNaraPiecePcm16(parts[i], voice);
+      for (let i = 0; i < plan.length; i++) {
+        const item = plan[i];
+        const pcm16 = await synthesizeNaraPiecePcm16(item.text, voice, null, mode);
         const buf = pcm16 ? pcm16.buffer : new ArrayBuffer(0);
         self.postMessage(
-          { type: 'chunk', id, partNo: i + 1, totalParts: parts.length, chars: parts[i].length, pcmBuffer: buf },
+          {
+            type: 'chunk',
+            id,
+            partNo: i + 1,
+            totalParts: plan.length,
+            chars: item.text.length,
+            gapAfterSec: item.gapAfterSec,
+            pcmBuffer: buf,
+          },
           buf.byteLength ? [buf] : []
         );
       }
