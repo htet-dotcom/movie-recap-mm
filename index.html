@@ -467,6 +467,26 @@
         <option value="0.8" selected>တည်ငြိမ် — အကြံပြု</option>
         <option value="1">အတည်ငြိမ်ဆုံး (ထပ်ဖတ်တာ အနည်းဆုံး)</option>
       </select>
+      <div class="divider">🎨 Voice Design v4 — စာနဲ့ဖော်ပြပြီး အသံအသစ် ဖန်တီးမယ်</div>
+      <label>အသံ Mode</label>
+      <select id="vdMode">
+        <option value="review" selected>🎬 Movie Review — သွက်လက်၊ ဆွဲဆောင်မှုရှိ (အကြံပြု)</option>
+        <option value="hype">🔥 TikTok Hype — အရှိန်မြန်၊ Hook အားပြင်း</option>
+        <option value="recap">🎭 ဇာတ်လမ်းပြော (Recap) — သဘာဝကျကျ ပုံပြောဟန်</option>
+        <option value="suspense">🌑 သည်းထိတ်ရင်ဖို — လေးနက်၊ ရင်ခုန်စရာ</option>
+        <option value="reading">📖 ပုံမှန် စာဖတ်ဟန် — မူရင်းအနှေး</option>
+        <option value="custom">✍️ ကိုယ်တိုင် ဖော်ပြမယ်</option>
+      </select>
+      <label>အသံ ဖော်ပြချက် (English နဲ့ ရေးရင် ပိုကောင်း၊ ပြင်လို့ရ)</label>
+      <textarea id="vdDesc" rows="3" spellcheck="false"></textarea>
+      <label>အစမ်းဖတ်မယ့် စာ (100–1,000 လုံး)</label>
+      <textarea id="vdText" rows="3"></textarea>
+      <label>သိမ်းမယ့် အသံနာမည်</label>
+      <input id="vdName" type="text" value="Recap MM Narrator" spellcheck="false">
+      <small class="hint">Mode ရွေးပြီး 🎨 နှိပ်ရင် အသံ ၃ ခု ဖန်တီးပေးမယ် — နားထောင်ပြီး ကြိုက်တာကို သိမ်းရင် အပေါ်က Voice စာရင်းထဲ ဝင်သွားပြီး တန်းသုံးလို့ရမယ်။ Credit က အစမ်းဖတ်မယ့် စာလုံးအရေအတွက်အတိုင်း ကုန်တယ်။ Free plan ဆို ကိုယ်ပိုင်အသံ ၃ ခုပဲ သိမ်းလို့ရတယ်။</small>
+      <div class="btns"><button id="vdMake" type="button" class="ghost">🎨 အသံ ၃ ခု ဖန်တီးမယ်</button></div>
+      <div class="stat" id="vdStatus"></div>
+      <div id="vdPreviews"></div>
     </div>
     <div id="howardBox" hidden>
       <label>Howard server</label>
@@ -1851,22 +1871,104 @@ function ttsText(){
   return t.replace(/\n{3,}/g, '\n\n').trim();
 }
 async function loadTtsVoices(){
-  if (!proxy()) return;
+  let mine = [];
+  try{ mine = JSON.parse(store.get('tts_my_voices') || '[]'); }catch(e){}
   let list = null;
   try{ list = JSON.parse(store.get('tts_voices') || 'null'); }catch(e){}
-  if (!list){
+  if (!list && proxy()){
     try{
       const r = await fetch(`${proxy()}/eleven/v2/voices?page_size=100&category=premade`);
       const j = await r.json();
       list = (j.voices || []).map(v => ({id: v.voice_id, name: v.name.split(' - ')[0], desc: v.name.split(' - ')[1] || '', g: (v.labels || {}).gender || ''}));
       if (list.length) store.set('tts_voices', JSON.stringify(list));
-    }catch(e){ return; }
+    }catch(e){}
   }
+  if (!list) list = [];
+  if (!list.length && !mine.length) return;
   const cur = store.get(TTS_VOICE_KEY) || 'JBFqnCBsd6RMkjVDRZzb';
   const gender = g => g === 'male' ? 'ယောက်ျား' : g === 'female' ? 'မိန်းမ' : 'ကြားနေ';
-  $('ttsVoice').innerHTML = list.map(v => `<option value="${esc(v.id)}" ${v.id === cur ? 'selected' : ''}>${esc(v.name)} — ${esc(gender(v.g))}${v.desc ? ' · ' + esc(v.desc) : ''}</option>`).join('');
+  $('ttsVoice').innerHTML =
+    mine.map(v => `<option value="${esc(v.id)}" ${v.id === cur ? 'selected' : ''}>🎨 ${esc(v.name)} — ကိုယ်ပိုင်အသံ</option>`).join('') +
+    list.map(v => `<option value="${esc(v.id)}" ${v.id === cur ? 'selected' : ''}>${esc(v.name)} — ${esc(gender(v.g))}${v.desc ? ' · ' + esc(v.desc) : ''}</option>`).join('');
 }
 $('ttsVoice').onchange = () => store.set(TTS_VOICE_KEY, $('ttsVoice').value);
+
+/* ---------- 🎨 ElevenLabs Voice Design v4: describe a voice in text, preview 3, save one.
+   Design: POST /v1/text-to-voice/design {voice_description, text, model_id:'eleven_ttv_v4'}
+   Save:   POST /v1/text-to-voice {voice_name, voice_description, generated_voice_id} → voice_id.
+   Both go through the same Worker proxy (ELEVENLABS_KEY stays on the server). ---------- */
+const VD_PRESETS = {
+  review:   'A confident Burmese male movie reviewer in his early 30s, energetic and engaging, clear articulation, natural Burmese accent, expressive storytelling delivery with strong hooks, like a popular YouTube movie recap narrator.',
+  hype:     'A young Burmese male TikTok narrator in his 20s, fast-paced, hype and dramatic, punchy delivery with rising excitement, clear Burmese pronunciation, short-form video energy.',
+  recap:    'A warm Burmese male storyteller in his 40s, calm and natural, gentle pacing, deep pleasant voice, narrating a movie story like telling it to a friend in Burmese.',
+  suspense: 'A deep, serious Burmese male narrator in his late 30s, slow deliberate pacing, dark suspenseful tone, dramatic pauses, thriller movie trailer voice speaking Burmese.',
+  reading:  'A clear neutral Burmese male narrator in his 30s, steady even pacing, clean pronunciation, audiobook reading style in Burmese.',
+};
+const VD_TEXT = 'ဒီကားကတော့ အစပိုင်းမှာ သာမန်လို့ ထင်ရပေမယ့် တကယ်တမ်းမှာတော့ ဇာတ်လမ်းတစ်ခုလုံးကို ပြောင်းလဲပစ်မယ့် လျှို့ဝှက်ချက်ကြီး တစ်ခုရှိနေပါတယ်။ သူရဲကောင်းက အမှန်တရားကို သိလိုက်ရတဲ့အချိန်မှာ အားလုံးက နောက်ကျသွားပါပြီ။ နောက်ဆုံးမှာ ဘာဖြစ်သွားမလဲဆိုတာ ဆက်ကြည့်ကြရအောင်။';
+function vdFill(){
+  const m = $('vdMode').value;
+  if (VD_PRESETS[m]) $('vdDesc').value = VD_PRESETS[m];
+  store.set('vd_mode', m);
+}
+if (store.get('vd_mode')) $('vdMode').value = store.get('vd_mode');
+$('vdText').value = store.get('vd_text') || VD_TEXT;
+vdFill();
+if (store.get('vd_desc')) $('vdDesc').value = store.get('vd_desc');
+$('vdMode').onchange = vdFill;
+$('vdDesc').onchange = () => store.set('vd_desc', $('vdDesc').value);
+$('vdText').onchange = () => store.set('vd_text', $('vdText').value);
+let vdPreviews = [];
+$('vdMake').onclick = async () => {
+  const desc = $('vdDesc').value.trim(), text = $('vdText').value.trim();
+  const st = $('vdStatus');
+  if (desc.length < 20 || desc.length > 1000){ st.textContent = '⚠️ အသံ ဖော်ပြချက် 20–1,000 လုံး ရှိရမယ် (အခု ' + desc.length + ' လုံး)'; return; }
+  if (text.length < 100 || text.length > 1000){ st.textContent = '⚠️ အစမ်းဖတ်မယ့် စာ 100–1,000 လုံး ရှိရမယ် (အခု ' + text.length + ' လုံး)'; return; }
+  if (!proxy()){ st.textContent = '⚠️ Proxy URL မရှိပါ — Settings မှာ စစ်ပါ'; return; }
+  $('vdMake').disabled = true;
+  st.textContent = '🎨 အသံ ၃ ခု ဖန်တီးနေတယ်… (credit ' + text.length + ' လောက် ကုန်မယ်)';
+  $('vdPreviews').innerHTML = '';
+  try{
+    const r = await fetch(`${proxy()}/eleven/v1/text-to-voice/design`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({voice_description: desc, text, model_id: 'eleven_ttv_v4'})
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(r.status === 401 ? 'ElevenLabs key မှား/ခွင့်မရှိ — Cloudflare မှာ ELEVENLABS_KEY စစ်ပါ' : String(j.detail?.message || j.detail || j.message || ('HTTP ' + r.status)));
+    vdPreviews = j.previews || [];
+    if (!vdPreviews.length) throw new Error('အသံ preview မရပါ — ဖော်ပြချက် ပြောင်းပြီး ပြန်စမ်းပါ');
+    st.textContent = '✓ အသံ ' + vdPreviews.length + ' ခု ရပြီ — နားထောင်ပြီး ကြိုက်တာ သိမ်းပါ';
+    $('vdPreviews').innerHTML = vdPreviews.map((p, i) => `
+      <div style="margin:.7rem 0">
+        <b>🎙️ အသံ ${i + 1}</b>
+        <audio controls style="width:100%;margin:.3rem 0" src="data:${esc(p.media_type || 'audio/mpeg')};base64,${p.audio_base_64}"></audio>
+        <div class="btns"><button type="button" class="ghost" data-vd-save="${i}">💾 ဒီအသံ သိမ်းပြီး သုံးမယ်</button></div>
+      </div>`).join('');
+    document.querySelectorAll('[data-vd-save]').forEach(b => b.onclick = () => vdSave(+b.dataset.vdSave, b));
+  }catch(e){ st.textContent = '⚠️ ' + e.message; }
+  $('vdMake').disabled = false;
+};
+async function vdSave(i, btn){
+  const p = vdPreviews[i]; if (!p) return;
+  const st = $('vdStatus');
+  const name = ($('vdName').value.trim() || 'Recap MM Narrator').slice(0, 60);
+  btn.disabled = true;
+  st.textContent = '💾 အသံ သိမ်းနေတယ်…';
+  try{
+    const r = await fetch(`${proxy()}/eleven/v1/text-to-voice`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({voice_name: name, voice_description: $('vdDesc').value.trim(), generated_voice_id: p.generated_voice_id})
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(String(j.detail?.message || j.detail || j.message || ('HTTP ' + r.status)));
+    let mine = [];
+    try{ mine = JSON.parse(store.get('tts_my_voices') || '[]'); }catch(e){}
+    mine.unshift({id: j.voice_id, name});
+    store.set('tts_my_voices', JSON.stringify(mine));
+    store.set(TTS_VOICE_KEY, j.voice_id);
+    await loadTtsVoices();
+    st.textContent = '✓ "' + name + '" သိမ်းပြီး အပေါ်က Voice မှာ ရွေးထားပြီ — အခု Script ကို အသံထုတ်လို့ရပြီ';
+  }catch(e){ st.textContent = '⚠️ ' + e.message + ' (Free plan ဆို ကိုယ်ပိုင်အသံ ၃ ခုပဲ သိမ်းလို့ရတယ်)'; btn.disabled = false; }
+}
 if (store.get('tts_model')) $('ttsModel').value = store.get('tts_model');
 $('ttsModel').onchange = () => store.set('tts_model', $('ttsModel').value);
 if (store.get('tts_stab')) $('ttsStability').value = store.get('tts_stab');
