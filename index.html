@@ -470,6 +470,7 @@
       <div class="divider">🎨 Voice Design v4 — စာနဲ့ဖော်ပြပြီး အသံအသစ် ဖန်တီးမယ်</div>
       <label>အသံ Mode</label>
       <select id="vdMode">
+        <option value="presenter">🎙️ Presenter Review — ယဉ်ကျေး၊ သွက်လက် (Paradise ပုံစံ)</option>
         <option value="review" selected>🎬 Movie Review — သွက်လက်၊ ဆွဲဆောင်မှုရှိ (အကြံပြု)</option>
         <option value="hype">🔥 TikTok Hype — အရှိန်မြန်၊ Hook အားပြင်း</option>
         <option value="recap">🎭 ဇာတ်လမ်းပြော (Recap) — သဘာဝကျကျ ပုံပြောဟန်</option>
@@ -1898,6 +1899,7 @@ $('ttsVoice').onchange = () => store.set(TTS_VOICE_KEY, $('ttsVoice').value);
    Save:   POST /v1/text-to-voice {voice_name, voice_description, generated_voice_id} → voice_id.
    Both go through the same Worker proxy (ELEVENLABS_KEY stays on the server). ---------- */
 const VD_PRESETS = {
+  presenter:'A friendly Burmese male movie presenter in his late 20s, speaking clear polite Burmese like a TikTok movie reviewer talking straight to camera, warm and engaging tone, moderate natural pace, clear Burmese accent, expressive but calm delivery, clean close-mic studio recording.',
   review:   'A confident Burmese male movie reviewer in his early 30s, energetic and engaging, clear articulation, natural Burmese accent, expressive storytelling delivery with strong hooks, like a popular YouTube movie recap narrator.',
   hype:     'A young Burmese male TikTok narrator in his 20s, fast-paced, hype and dramatic, punchy delivery with rising excitement, clear Burmese pronunciation, short-form video energy.',
   recap:    'A warm Burmese male storyteller in his 40s, calm and natural, gentle pacing, deep pleasant voice, narrating a movie story like telling it to a friend in Burmese.',
@@ -1905,9 +1907,12 @@ const VD_PRESETS = {
   reading:  'A clear neutral Burmese male narrator in his 30s, steady even pacing, clean pronunciation, audiobook reading style in Burmese.',
 };
 const VD_TEXT = 'ဒီကားကတော့ အစပိုင်းမှာ သာမန်လို့ ထင်ရပေမယ့် တကယ်တမ်းမှာတော့ ဇာတ်လမ်းတစ်ခုလုံးကို ပြောင်းလဲပစ်မယ့် လျှို့ဝှက်ချက်ကြီး တစ်ခုရှိနေပါတယ်။ သူရဲကောင်းက အမှန်တရားကို သိလိုက်ရတဲ့အချိန်မှာ အားလုံးက နောက်ကျသွားပါပြီ။ နောက်ဆုံးမှာ ဘာဖြစ်သွားမလဲဆိုတာ ဆက်ကြည့်ကြရအောင်။';
+const VD_TEXT_PRESENTER = 'ဒီဇာတ်ကားကြီးကို ကြည့်ပြီးသွားကြပြီလား။ Rating အနေနဲ့ 7.5 အထိ ရရှိထားပြီးတော့ အခုတစ်ပတ်အတွက် လုံးဝကို လက်မလွှတ်တမ်း ကြည့်သင့်တဲ့ ရုံတင်ဇာတ်ကားတွေထဲက တစ်ကားပဲ ဖြစ်ပါတယ်။ ဇာတ်လမ်းကတော့ စိတ်ဝင်စားစရာအပြည့်နဲ့ ကြည့်ရမယ့် ဇာတ်ကားတစ်ကားပါ။';
 function vdFill(){
   const m = $('vdMode').value;
   if (VD_PRESETS[m]) $('vdDesc').value = VD_PRESETS[m];
+  if ($('vdText').value === VD_TEXT || $('vdText').value === VD_TEXT_PRESENTER)
+    $('vdText').value = m === 'presenter' ? VD_TEXT_PRESENTER : VD_TEXT;
   store.set('vd_mode', m);
 }
 if (store.get('vd_mode')) $('vdMode').value = store.get('vd_mode');
