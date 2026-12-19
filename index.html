@@ -622,14 +622,14 @@
     </select>
     <label>Animation</label>
     <label class="check"><input type="checkbox" id="vZoom" checked> 🎥 ပုံကို zoom / pan ရွေ့လျားမယ် (Ken Burns)</label>
-    <label class="check"><input type="checkbox" id="vDots" checked> ✨ အစက်လှိုင်း effect — ပုံပေါ်မှာ အစက်အပျောက်အလုံးလေးတွေ လှိုင်းထနေမယ်</label>
+    <label class="check"><input type="checkbox" id="vDots" checked> ✨ အစက်လှိုင်း effect — halftone အစက်လှိုင်း ၆ စက္ကန့် တစ်ပတ် ပေါ်လာပြီး ပျောက်သွားမယ်</label>
     <div id="dotsBox" class="speedbox">
       <label>အစက်လှိုင်း အားကောင်း — <b id="vDotsAmtVal">70%</b></label>
       <input type="range" id="vDotsAmt" min="0.2" max="1" step="0.05" value="0.7" class="slider">
       <small class="hint">အပေါ်က preview မှာ တန်းမြင်ရမယ် — အစက်လှိုင်းက ပုံပေါ်ကိုပဲ ဖြတ်သွားပြီး စာတန်း/Avatar/QR ပေါ်မှာ မပေါ်ဘူး။</small>
     </div>
-    <label class="check"><input type="checkbox" id="vRestyle" checked> 🌊 နောက်ပုံ အလှုပ် + အလင်း — ပုံမပျက်ဘဲ ဖြည်းဖြည်းချင်း လှုပ်နေမယ်၊ အလင်းက အလယ်ကနေ ဖြာထွက်မယ် (Restyle ပုံစံ)</label>
-    <small class="hint">ဒါဖွင့်ထားရင် Ken Burns အစား ပုံက မပျက်ဘဲ နူးညံ့စွာ zoom/sway လှုပ်နေပြီး အလင်းနဲ့ အစက်လေးတွေက အလယ်ကနေ အပြင်ဘက်ကို ပြေးပြီး ပျောက်သွားမယ်။</small>
+    <label class="check"><input type="checkbox" id="vRestyle" checked> 🌊 နောက်ပုံ အလှုပ် + Bloom အလင်း — ပုံမပျက်ဘဲ zoom ဖြည်းဖြည်းဆွဲပြီး အလင်းပြင်းတဲ့နေရာတွေ တောက်တက်မယ် (Restyle ပုံစံ)</label>
+    <small class="hint">ဒါဖွင့်ထားရင် Ken Burns အစား ပုံက မပျက်ဘဲ ၆ စက္ကန့် cycle နဲ့ zoom ဆွဲလိုက် ပြန်လျော့လိုက် လှုပ်နေပြီး bloom အလင်း နှစ်ချက် တောက်တက်မယ်။</small>
     <label class="check"><input type="checkbox" id="vCaps" checked> 💬 Script ကနေ စာတန်း ထိုးမယ်</label>
     <select id="vCapStyle" style="margin-top:6px">
       <option value="karaoke">စာတန်းပုံစံ: ပြောနေတဲ့ စာလုံးကို တစ်လုံးချင်း အရောင်ပြ (karaoke)</option>
@@ -2932,145 +2932,89 @@ function drawWave(x, b, vals, st){
   x.restore();
 }
 
-/* ✨ dot-wave: a grid of tiny white dots over the picture, brightening in a
-   diagonal wave band that sweeps across (like the Restyle animation) */
-function drawDotWave(x, rx, ry, rw, rh, t, amt){
-  const gap = Math.max(9, Math.min(rw, rh) / 52);
-  const phase = (t % 4.2) / 4.2;                              // one sweep every 4.2 s
-  const center = -0.3 + phase * 1.8;                          // wave band position (diagonal)
-  const buckets = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
-  const alphas = [0.10, 0.28, 0.52, 0.85];
-  let row = 0;
-  for (let py = ry + gap / 2; py < ry + rh; py += gap, row++){
-    for (let px = rx + gap / 2 + (row % 2 ? gap / 2 : 0); px < rx + rw; px += gap){
-      const s = (px - rx) / rw * 0.72 + (py - ry) / rh * 0.48;   // diagonal coordinate
-      const d = (s - center) / 0.17;
-      const band = Math.exp(-d * d);                              // bright inside the wave
-      const shimmer = 0.75 + 0.25 * Math.sin(t * 2.4 + px * 0.018 + py * 0.014);
-      const a = amt * shimmer * (0.05 + 0.95 * band);
-      if (a < 0.045) continue;
-      const r = gap * (0.037 + 0.057 * band);
-      const b = a < 0.18 ? 0 : a < 0.38 ? 1 : a < 0.62 ? 2 : 3;
-      buckets[b].moveTo(px + r, py);
-      buckets[b].arc(px, py, r, 0, Math.PI * 2);
-    }
-  }
-  x.save();
-  x.beginPath(); x.rect(rx, ry, rw, rh); x.clip();
-  buckets.forEach((p, i) => { x.fillStyle = `rgba(255,255,255,${(alphas[i] * Math.min(1, amt + 0.25)).toFixed(3)})`; x.fill(p); });
-  x.restore();
-}
-
-/* 🌊 light sweep: a soft diagonal glow band crossing the picture in sync
-   with the dot wave, plus a gentle breathing glow */
-function drawLightSweep(x, rx, ry, rw, rh, t){
-  const phase = (t % 4.2) / 4.2;
-  x.save();
-  x.beginPath(); x.rect(rx, ry, rw, rh); x.clip();
-  x.globalCompositeOperation = 'screen';
-  // breathing glow
-  const pulse = 0.0165 + 0.0085 * Math.sin(t * 1.4);
-  const rg = x.createRadialGradient(rx + rw / 2, ry + rh * 0.42, 0, rx + rw / 2, ry + rh * 0.42, Math.max(rw, rh) * 0.75);
-  rg.addColorStop(0, `rgba(190,225,255,${pulse.toFixed(3)})`);
-  rg.addColorStop(1, 'rgba(190,225,255,0)');
-  x.fillStyle = rg; x.fillRect(rx, ry, rw, rh);
-  // diagonal light band, same timing as the dot wave
-  const cx = rx + rw / 2, cy = ry + rh / 2, diag = Math.hypot(rw, rh);
-  x.translate(cx, cy); x.rotate(-0.42);
-  const bx = (-0.62 + phase * 1.24) * diag, bw = diag * 0.34;
-  const lg = x.createLinearGradient(bx - bw / 2, 0, bx + bw / 2, 0);
-  lg.addColorStop(0, 'rgba(255,255,255,0)');
-  lg.addColorStop(0.5, 'rgba(220,240,255,0.055)');
-  lg.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = lg; x.fillRect(bx - bw / 2, -diag / 2, bw, diag);
-  x.restore();
-}
-
-/* 🌊 Restyle ripple renderer (WebGL): the picture itself ripples subtly like
-   water, light radiates from the centre in expanding rings, and the dot grid
-   rides the same ring outward and disappears. Returns null if WebGL is
-   unavailable (the 2D dot-wave/light-sweep above is the fallback). */
-let rippleCache = null;
-function makeRippleRenderer(img, W, H){
-  if (rippleCache && rippleCache.img === img && rippleCache.W === W && rippleCache.H === H) return rippleCache.renderer;
-  const renderer = buildRippleRenderer(img, W, H);
-  if (rippleCache && rippleCache.renderer && rippleCache.renderer.lose) rippleCache.renderer.lose();
-  rippleCache = {img, W, H, renderer};
-  return renderer;
-}
-function buildRippleRenderer(img, W, H){
+/* ✨ HalftoneBloomEffect — staggered halftone dot-grid wave + bright-area
+   bloom pulse, 6-second cycle (ported from the Python/OpenCV version).
+   Luminance map and bloom layer are precomputed once from the picture. */
+const smoothstepJs = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0 + 1e-6))); return t * t * (3 - 2 * t); };
+function makeHalftoneBloom(img){
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  // luminance sample grid (for dot strength)
+  const SW = 160, SH = Math.max(2, Math.round(SW * ih / iw));
+  const sc = document.createElement('canvas'); sc.width = SW; sc.height = SH;
+  const sg = sc.getContext('2d', {willReadFrequently: true});
+  sg.drawImage(img, 0, 0, SW, SH);
+  let lum = null;
   try{
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const gl = cv.getContext('webgl', {alpha: true, premultipliedAlpha: false}) || cv.getContext('experimental-webgl');
-    if (!gl) return null;
-    const vs = 'attribute vec2 aPos; varying vec2 vUv; void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }';
-    const fs = `
-      precision highp float;
-      varying vec2 vUv;
-      uniform sampler2D uTex;
-      uniform vec4 uRect;      // image rect in frame uv: x, y, w, h (y from top)
-      uniform float uTime, uDots, uDotsAmt, uBright;
-      void main(){
-        vec2 p = vec2(vUv.x, 1.0 - vUv.y);
-        vec2 uv = (p - uRect.xy) / uRect.zw;
-        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0){ gl_FragColor = vec4(0.0); return; }
-        float aspect = uRect.z / uRect.w * (float(${W}) / float(${H}));
-        vec2 q = (uv - 0.5) * vec2(aspect, 1.0);
-        float dist = length(q);
-        vec2 dir = dist > 0.0001 ? q / dist : vec2(0.0);
-        float phase = fract(uTime / 4.2);
-        float ringR = phase * 0.95;
-        float ring = exp(-pow((dist - ringR) / 0.14, 2.0));
-        // the picture itself is NOT distorted — only the light and dots move
-        vec2 duv = uv;
-        vec3 col = texture2D(uTex, clamp(duv, 0.001, 0.999)).rgb * uBright;
-        // light radiating from the centre: breathing core + expanding ring
-        float core = exp(-dist * 3.2) * (0.0165 + 0.0075 * sin(uTime * 1.4));
-        col += vec3(0.72, 0.86, 1.0) * (core + ring * 0.0335);
-        // dot grid riding the ripple, lit by the ring, running outward
-        if (uDots > 0.5){
-          vec2 g = (duv - 0.5) * vec2(aspect, 1.0) * 54.0;
-          g.x += mod(floor(g.y), 2.0) * 0.5;
-          vec2 cell = fract(g) - 0.5;
-          float dotR = 0.087 + 0.073 * ring;
-          float mask = smoothstep(dotR, dotR * 0.45, length(cell));
-          float shimmer = 0.8 + 0.2 * sin(uTime * 2.4 + dist * 22.0);
-          float a = mask * uDotsAmt * shimmer * (0.05 + 0.95 * ring);
-          col = mix(col, vec3(1.0), clamp(a, 0.0, 0.9));
+    const d = sg.getImageData(0, 0, SW, SH).data;
+    lum = new Float32Array(SW * SH);
+    for (let i = 0, q = 0; i < d.length; i += 4, q++) lum[q] = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+  }catch(e){ lum = null; }
+  // bloom layer: bright areas only (lum > 0.45), blurred when drawn
+  const BW = 270, BH = Math.max(2, Math.round(BW * ih / iw));
+  const bc = document.createElement('canvas'); bc.width = BW; bc.height = BH;
+  const bg2 = bc.getContext('2d', {willReadFrequently: true});
+  bg2.drawImage(img, 0, 0, BW, BH);
+  try{
+    const id = bg2.getImageData(0, 0, BW, BH), d = id.data;
+    for (let i = 0; i < d.length; i += 4){
+      const l = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+      const k = l > 0.45 ? Math.pow((l - 0.45) / 0.55, 1.35) * 1.4 : 0;
+      d[i] = Math.min(255, d[i] * k); d[i + 1] = Math.min(255, d[i + 1] * k); d[i + 2] = Math.min(255, d[i + 2] * k);
+    }
+    bg2.putImageData(id, 0, 0);
+  }catch(e){}
+  return {
+    // returns brightness boost for the base picture this frame
+    draw(x, rx, ry, rw, rh, t, opts){
+      const u = (t % 6) / 6;
+      const g1 = Math.exp(-Math.pow((u - 0.16) / 0.075, 2));
+      const g2 = Math.exp(-Math.pow((u - 0.68) / 0.075, 2));
+      x.save();
+      x.beginPath(); x.rect(rx, ry, rw, rh); x.clip();
+      if (opts.bloom){
+        const pulse = 0.08 + 0.85 * (g1 + g2);
+        x.globalCompositeOperation = 'screen';
+        x.globalAlpha = Math.min(1, pulse * 0.95);
+        x.filter = `blur(${Math.max(6, rw * 0.022).toFixed(1)}px)`;
+        x.drawImage(bc, rx, ry, rw, rh);
+        x.filter = 'none'; x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+      }
+      if (opts.dots){
+        const env = smoothstepJs(0.03, 0.16, u) * (1 - smoothstepJs(0.68, 0.85, u));
+        if (env > 0.01){
+          const spacing = Math.max(6, 16 * Math.min(rw, rh) / 1080);
+          const buckets = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+          const rows = Math.ceil(rh / spacing) + 1, cols = Math.ceil(rw / spacing) + 1;
+          for (let r = 0; r < rows; r++){
+            const cy = (r + 0.5) * spacing, ny = cy / rh, offsetX = (r % 2) * spacing * 0.5;
+            const sy = lum ? Math.min(SH - 1, Math.floor(ny * SH)) : 0;
+            for (let c = 0; c < cols; c++){
+              const cx = (c + 0.5) * spacing - offsetX, nx = cx / rw;
+              if (nx < -0.02 || nx > 1.02) continue;
+              const cellLum = lum ? lum[sy * SW + Math.min(SW - 1, Math.max(0, Math.floor(nx * SW)))] : 0.5;
+              const w1 = Math.sin(nx * 5.0 + ny * 3.8 + u * 2 * Math.PI * 1.6);
+              const w2 = Math.cos(nx * 3.4 - ny * 4.7 - u * 2 * Math.PI * 1.2);
+              const dist = Math.hypot(nx - (0.85 - u * 0.9), ny - (0.35 + u * 0.4));
+              const ripple = Math.sin(dist * 10.5 - u * 2 * Math.PI * 2.8);
+              const waveVal = w1 * 0.42 + w2 * 0.38 + ripple * 0.35;
+              const strength = smoothstepJs(0.18, 0.95, waveVal) * (0.50 + 0.70 * cellLum) * env;
+              const radius = Math.min(0.43, strength * 0.43) * spacing;
+              if (radius < 0.4) continue;
+              const alpha = (0.35 + 0.55 * Math.min(1, strength)) * opts.amt;
+              const idx = alpha < 0.25 ? 0 : alpha < 0.45 ? 1 : alpha < 0.65 ? 2 : 3;
+              buckets[idx].moveTo(rx + cx + radius, ry + cy);
+              buckets[idx].arc(rx + cx, ry + cy, radius, 0, Math.PI * 2);
+            }
+          }
+          x.globalCompositeOperation = 'screen';
+          [0.18, 0.38, 0.58, 0.82].forEach((a, i) => { x.fillStyle = `rgba(220,240,255,${a})`; x.fill(buckets[i]); });
+          x.globalCompositeOperation = 'source-over';
         }
-        gl_FragColor = vec4(col, 1.0);
-      }`;
-    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
-    const vsh = sh(gl.VERTEX_SHADER, vs), fsh = sh(gl.FRAGMENT_SHADER, fs);
-    if (!vsh || !fsh) return null;
-    const prog = gl.createProgram();
-    gl.attachShader(prog, vsh); gl.attachShader(prog, fsh); gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-    gl.useProgram(prog);
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const aPos = gl.getAttribLocation(prog, 'aPos');
-    gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);   // shader uv is top-down
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    const U = n => gl.getUniformLocation(prog, n);
-    const uRect = U('uRect'), uTime = U('uTime'), uDots = U('uDots'), uDotsAmt = U('uDotsAmt'), uBright = U('uBright');
-    gl.viewport(0, 0, W, H);
-    return {canvas: cv, lose(){ const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }, draw(rx, ry, rw, rh, t, dots, amt, bright){
-      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform4f(uRect, rx / W, ry / H, rw / W, rh / H);
-      gl.uniform1f(uTime, t); gl.uniform1f(uDots, dots ? 1 : 0);
-      gl.uniform1f(uDotsAmt, amt); gl.uniform1f(uBright, bright);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    }};
-  }catch(e){ return null; }
+      }
+      x.restore();
+      return 1 + 0.07 * (g1 + g2);
+    }
+  };
 }
 
 function makeScene(img, W, H, audio, dur, preview){
@@ -3085,7 +3029,7 @@ function makeScene(img, W, H, audio, dur, preview){
   const vignette = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
   vignette.addColorStop(0, 'rgba(0,0,0,0)'); vignette.addColorStop(1, 'rgba(0,0,0,0.55)');
   const fit = Math.min(W / iw, H / ih);                        // whole picture visible
-  const ripple = ($('vRestyle').checked || $('vDots').checked) ? makeRippleRenderer(img, W, H) : null;
+  const halftone = ($('vRestyle').checked || $('vDots').checked) ? makeHalftoneBloom(img) : null;
   const caps = captionTimeline(dur);
   const ch = audio.getChannelData(0), sr = audio.sampleRate;
   const level = t => {                                       // loudness around time t (0..1)
@@ -3117,8 +3061,8 @@ function makeScene(img, W, H, audio, dur, preview){
     else x.drawImage(bg, 0, 0);
     let z = 1, dx = 0, dy = 0;
     if (restyle){
-      // 🌊 background picture movement: slow breathing zoom + gentle sway
-      z = 1.035 + 0.028 * Math.sin(t * 0.55);
+      // 🌊 background picture movement: smooth zoom (like ZOOM_AMOUNT 0.08) + gentle sway, picture never distorted
+      z = 1.01 + 0.07 * (0.5 - 0.5 * Math.cos((t % 6) / 6 * Math.PI * 2));
       dx = Math.sin(t * 0.42) * W * 0.009;
       dy = Math.cos(t * 0.34) * H * 0.007;
     } else if ($('vZoom').checked){
@@ -3132,19 +3076,15 @@ function makeScene(img, W, H, audio, dur, preview){
     if ($('vPulse').checked){ z *= 1 + lv * 0.015; dx += Math.sin(t * 13) * lv * 3; dy += Math.cos(t * 11) * lv * 3; }
     const w = iw * fit * z, h = ih * fit * z;
     const rx = (W - w) / 2 + dx, ry = (H - h) / 2 + dy;
-    const bright = 1 + (restyle ? 0.035 + 0.03 * Math.sin(t * 1.4) : 0) + ($('vPulse').checked ? lv * 0.12 : 0);
-    if (ripple && (restyle || $('vDots').checked)){
-      // 🌊 picture ripples itself; light + dots radiate from the centre
-      ripple.draw(rx, ry, w, h, t, $('vDots').checked, +$('vDotsAmt').value, bright);
-      x.drawImage(ripple.canvas, 0, 0);
-    } else {
-      x.save();
-      if (restyle || $('vPulse').checked) x.filter = `brightness(${bright.toFixed(3)}) contrast(1.05) saturate(1.06)`;
-      x.drawImage(img, rx, ry, w, h);
-      x.restore();
-      if (restyle) drawLightSweep(x, rx, ry, w, h, t);
-      if ($('vDots').checked) drawDotWave(x, rx, ry, w, h, t, +$('vDotsAmt').value);
-    }
+    const u6 = (t % 6) / 6;
+    const gPulse = Math.exp(-Math.pow((u6 - 0.16) / 0.075, 2)) + Math.exp(-Math.pow((u6 - 0.68) / 0.075, 2));
+    const bright = 1 + (restyle ? 0.07 * gPulse : 0) + ($('vPulse').checked ? lv * 0.12 : 0);
+    x.save();
+    if (restyle || $('vPulse').checked) x.filter = `brightness(${bright.toFixed(3)}) contrast(1.05) saturate(1.06)`;
+    x.drawImage(img, rx, ry, w, h);
+    x.restore();
+    if (halftone && (restyle || $('vDots').checked))
+      halftone.draw(x, rx, ry, w, h, t, {bloom: restyle, dots: $('vDots').checked, amt: +$('vDotsAmt').value});
     x.fillStyle = vignette; x.fillRect(0, 0, W, H);
     // audio waveform
     if ($('vBars').checked){
