@@ -185,7 +185,7 @@
   .cappreview{margin-top:12px;padding:12px 14px;border-radius:10px;font-weight:700;font-size:1.05rem;line-height:1.7;text-align:center;background:linear-gradient(135deg,#3a2a28,#14100f)}
   .cappreview .n{display:inline-block;transform:scale(1.08)}
   .prevwrap{position:relative;margin:8px auto 0;max-width:300px;border-radius:14px;overflow:hidden;background:#000;box-shadow:var(--md-elev1)}
-  #vPrev{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+  #vPrev{display:block;width:100%;height:auto;touch-action:pan-y;cursor:grab}
   #vPrevEmpty{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:.85rem;text-align:center;padding:12px}
   .avcolors>div{flex:1 1 56px}
   .avcolors label{font-size:.72rem;margin:6px 0 4px}
@@ -198,6 +198,48 @@
   textarea.keys{font-family:ui-monospace,monospace;font-size:.82rem;-webkit-text-security:disc}
   textarea.keys:focus{-webkit-text-security:none}
   #keyList{line-height:1.6}
+
+  /* ===== 🎨 Cinema UI refresh ===== */
+  :root{ --grad:linear-gradient(135deg,#E53935,#8E24AA); --grad-soft:linear-gradient(135deg,rgba(229,57,53,.14),rgba(142,36,170,.14)); }
+  body{background:
+    radial-gradient(600px 300px at 15% -50px,rgba(229,57,53,.16),transparent 60%),
+    radial-gradient(600px 300px at 90% -50px,rgba(142,36,170,.16),transparent 60%),
+    var(--md-surface);background-attachment:fixed}
+  .topbar{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:color-mix(in srgb,var(--md-surface) 82%,transparent)}
+  .appbar{background:transparent}
+  .appbar .logo{background:var(--grad);color:#fff;border-radius:14px;box-shadow:0 6px 16px rgba(229,57,53,.35)}
+  .appbar h1{font-weight:700;letter-spacing:.2px}
+  .appbar h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .tabs{border-bottom:0;gap:6px;padding:6px 12px 10px}
+  .tabs button{border-radius:999px;min-height:48px;background:var(--md-surface-c);transition:background .2s,color .2s,transform .15s}
+  .tabs button:active{transform:scale(.96)}
+  .tabs button.active{background:var(--grad);color:#fff;box-shadow:0 6px 16px rgba(229,57,53,.35)}
+  .tabs button.active::after{display:none}
+  .card{border-radius:24px;padding:20px 18px;margin:14px 0;background:color-mix(in srgb,var(--md-surface-low) 88%,transparent);
+    border:1px solid var(--md-outline-variant);box-shadow:0 8px 24px rgba(0,0,0,.08)}
+  .card h2{font-weight:700;font-size:1.12rem}
+  input,select,textarea{border-radius:14px;background:var(--md-surface-c);border-color:transparent;padding:13px 15px}
+  input:focus,select:focus,textarea:focus{border-color:var(--md-primary);background:var(--md-surface-low);box-shadow:0 0 0 3px rgba(229,57,53,.18)}
+  button{border-radius:999px;min-height:44px;font-weight:600}
+  button:not(.ghost){background:var(--grad);color:#fff;box-shadow:0 6px 16px rgba(229,57,53,.30)}
+  button:not(.ghost):not(:disabled):hover{box-shadow:0 8px 20px rgba(229,57,53,.40)}
+  button.ghost{background:var(--grad-soft);color:var(--md-on-surface)}
+  button:active{transform:scale(.97)}
+  .chip span{border-radius:999px;min-height:36px;padding:6px 16px}
+  .chip input:checked+span{background:var(--grad);color:#fff}
+  .check{background:var(--md-surface-c);border-radius:14px;padding:12px 14px}
+  .drop{border-radius:20px;border-width:2px;padding:28px 16px;background:var(--grad-soft)}
+  .divider{color:var(--md-primary);font-weight:700}
+  .speedbox{border-radius:18px;padding:6px 16px 14px}
+  .prog .bar{height:8px;border-radius:99px}
+  .prog .bar span{background:var(--grad);border-radius:99px}
+  .prevwrap{border-radius:22px;box-shadow:0 12px 32px rgba(0,0,0,.35);border:2px solid var(--md-outline-variant)}
+  #output{border-radius:18px}
+  input[type=range].slider{height:6px;border-radius:99px;background:var(--grad-soft)}
+  input[type=range].slider::-webkit-slider-thumb{width:24px;height:24px;background:var(--grad);box-shadow:0 3px 10px rgba(229,57,53,.45)}
+  input[type=range].slider::-moz-range-thumb{width:24px;height:24px;background:#E53935;box-shadow:0 3px 10px rgba(229,57,53,.45)}
+  .item{border-radius:16px}
+  .item img{border-radius:10px}
 </style>
 </head>
 <body>
@@ -569,11 +611,6 @@
     </div>
     <div class="stat" id="vImgStat"></div>
 
-    <label>👁️ Video preview — Avatar၊ စာတန်း၊ QR၊ အသံလှိုင်း ကို လက်နဲ့ ဆွဲပြီး ကြိုက်တဲ့နေရာ ရွှေ့ပါ</label>
-    <div class="prevwrap"><canvas id="vPrev" width="540" height="960"></canvas><div id="vPrevEmpty">ပုံ ရွေးရင် preview ပေါ်မယ်</div></div>
-    <div class="btns" style="justify-content:center">
-      <button type="button" class="ghost cp" id="layoutReset">↺ နေရာတွေ မူလပြန်ထား</button>
-    </div>
     <label class="check"><input type="checkbox" id="vQr" checked> 🔳 QR code ထည့်မယ် (Thumbnail tab က QR) — အမှန်ခြစ် ဖြုတ်ရင် video ထဲ QR လုံးဝ မပါဘူး</label>
     <div id="qrBox" class="speedbox">
       <label>အရွယ် — <b id="vQrSizeVal">14%</b></label>
@@ -610,7 +647,7 @@
         <div><label>ပေါ်မယ့်အချိန်</label>
           <select id="qrWhen"><option value="all">တစ်ချိန်လုံး</option><option value="start">ပထမ ၁၅ စက္ကန့်</option><option value="end">နောက်ဆုံး ၁၅ စက္ကန့်</option><option value="both">အစ + အဆုံး ၁၀ စက္ကန့်စီ</option></select></div>
       </div>
-      <small class="hint">နေရာရွှေ့ချင်ရင် အပေါ်က preview မှာ "QR" ဘောင်ကို ဆွဲပါ။ Preview မှာ အချိန်မရွေး အမြဲပြထားမယ်။</small>
+      <small class="hint">နေရာရွှေ့ချင်ရင် အောက်က preview မှာ "QR" ဘောင်ကို ဆွဲပါ။ Preview မှာ အချိန်မရွေး အမြဲပြထားမယ်။</small>
       <div class="btns"><button type="button" class="ghost cp" id="qrStyleReset">↺ QR မူလပြန်ထား</button></div>
     </div>
 
@@ -626,7 +663,7 @@
     <div id="dotsBox" class="speedbox">
       <label>အစက်လှိုင်း အားကောင်း — <b id="vDotsAmtVal">70%</b></label>
       <input type="range" id="vDotsAmt" min="0.2" max="1" step="0.05" value="0.7" class="slider">
-      <small class="hint">အပေါ်က preview မှာ တန်းမြင်ရမယ် — အစက်လှိုင်းက ပုံပေါ်ကိုပဲ ဖြတ်သွားပြီး စာတန်း/Avatar/QR ပေါ်မှာ မပေါ်ဘူး။</small>
+      <small class="hint">အောက်က preview မှာ တန်းမြင်ရမယ် — အစက်လှိုင်းက ပုံပေါ်ကိုပဲ ဖြတ်သွားပြီး စာတန်း/Avatar/QR ပေါ်မှာ မပေါ်ဘူး။</small>
     </div>
     <label class="check"><input type="checkbox" id="vRestyle" checked> 🌊 နောက်ပုံ အလှုပ် + Bloom အလင်း — ပုံမပျက်ဘဲ zoom ဖြည်းဖြည်းဆွဲပြီး အလင်းပြင်းတဲ့နေရာတွေ တောက်တက်မယ် (Restyle ပုံစံ)</label>
     <small class="hint">ဒါဖွင့်ထားရင် Ken Burns အစား ပုံက မပျက်ဘဲ ၆ စက္ကန့် cycle နဲ့ zoom ဆွဲလိုက် ပြန်လျော့လိုက် လှုပ်နေပြီး bloom အလင်း နှစ်ချက် တောက်တက်မယ်။</small>
@@ -688,7 +725,7 @@
       <input type="range" id="wvWidth" min="0.15" max="1" step="0.05" value="0.6" class="slider">
       <label>Bar အထူ — <b id="wvThickVal">60%</b></label>
       <input type="range" id="wvThick" min="0.15" max="1" step="0.05" value="0.6" class="slider">
-      <small class="hint">နေရာရွှေ့ချင်ရင် အပေါ်က preview မှာ "🔊 လှိုင်း" ဘောင်ကို ဆွဲပါ။</small>
+      <small class="hint">နေရာရွှေ့ချင်ရင် အောက်က preview မှာ "🔊 လှိုင်း" ဘောင်ကို ဆွဲပါ။</small>
       <div class="btns"><button type="button" class="ghost cp" id="wvReset">↺ လှိုင်း မူလပြန်ထား</button></div>
     </div>
     <label class="check"><input type="checkbox" id="vPulse" checked> ✨ အသံနဲ့လိုက်ပြီး ပုံ လှုပ်ခါ / အလင်းပြောင်း</label>
@@ -732,10 +769,15 @@
         <label>ကိုယ်ပိုင်ပုံ (ကိုယ့်မျက်နှာ / logo)</label>
         <input type="file" id="avPhoto" accept="image/*">
       </div>
-      <small class="hint">👆 Avatar ကို အသေး/အကြီး slider နဲ့ ချိန်ပြီး၊ အပေါ် preview မှာ ဆွဲပြီး movie နေရာတိုင်းကို ရွေ့လို့ရတယ်။</small>
+      <small class="hint">👆 Avatar ကို အသေး/အကြီး slider နဲ့ ချိန်ပြီး၊ အောက် preview မှာ ဆွဲပြီး movie နေရာတိုင်းကို ရွေ့လို့ရတယ်။</small>
       <canvas id="avPreview" width="220" height="220" style="display:block;margin:12px auto 0;width:110px;height:110px"></canvas>
     </div>
 
+    <label>👁️ Video preview — Avatar၊ စာတန်း၊ QR၊ အသံလှိုင်း ကို လက်နဲ့ ဆွဲပြီး ကြိုက်တဲ့နေရာ ရွှေ့ပါ</label>
+    <div class="prevwrap"><canvas id="vPrev" width="540" height="960"></canvas><div id="vPrevEmpty">ပုံ ရွေးရင် preview ပေါ်မယ်</div></div>
+    <div class="btns" style="justify-content:center">
+      <button type="button" class="ghost cp" id="layoutReset">↺ နေရာတွေ မူလပြန်ထား</button>
+    </div>
     <div class="btns">
       <button id="vMake" type="button" disabled>🎬 Video ထုတ်မယ်</button>
       <button class="ghost" id="vStop" type="button" disabled>ရပ်မယ်</button>
@@ -754,6 +796,17 @@
 <script src="assets/avatar-m.js"></script>
 <script src="assets/avatar-f.js"></script>
 <script>
+
+// 👆 scroll guard: swiping up/down to scroll must not tap buttons underneath
+(() => {
+  let sx = 0, sy = 0, moved = false;
+  document.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; moved = false; }, {passive: true});
+  document.addEventListener('touchmove', e => { const t = e.touches[0]; if (Math.abs(t.clientY - sy) > 12 || Math.abs(t.clientX - sx) > 12) moved = true; }, {passive: true});
+  document.addEventListener('click', e => {
+    if (moved && e.target.closest('button, label.check, label.chip, .cp')){ e.preventDefault(); e.stopPropagation(); moved = false; }
+  }, true);
+})();
+
 /* ---------- small helpers ---------- */
 const $ = id => document.getElementById(id);
 const store = {
@@ -2703,6 +2756,36 @@ function drawAvatar(x, cx, cy, r, lv, t, style){
     if (v.paused) v.play().catch(() => {});
     const k = 1.04 + lv * 0.02;
     x.drawImage(v, -r * k, -r * k, 2 * r * k, 2 * r * k);
+    // ✨ thumbnail dot-wave effect over the avatar video too (same 6s cycle)
+    if ($('vDots').checked || $('vRestyle').checked){
+      const u = (t % 6) / 6;
+      const env = smoothstepJs(0.03, 0.16, u) * (1 - smoothstepJs(0.68, 0.85, u));
+      if (env > 0.01){
+        const amt = +$('vDotsAmt').value, spacing = Math.max(5, r * 0.09);
+        const buckets = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+        for (let gy = -r; gy < r; gy += spacing){
+          const ny = gy / (2 * r) + 0.5, off = (Math.round(gy / spacing) % 2) * spacing * 0.5;
+          for (let gx = -r; gx < r; gx += spacing){
+            const px = gx + off, nx = px / (2 * r) + 0.5;
+            if (px * px + gy * gy > r * r) continue;
+            const w1 = Math.sin(nx * 5.0 + ny * 3.8 + u * 2 * Math.PI * 1.6);
+            const w2 = Math.cos(nx * 3.4 - ny * 4.7 - u * 2 * Math.PI * 1.2);
+            const dist = Math.hypot(nx - (0.85 - u * 0.9), ny - (0.35 + u * 0.4));
+            const ripple = Math.sin(dist * 10.5 - u * 2 * Math.PI * 2.8);
+            const strength = smoothstepJs(0.18, 0.95, w1 * 0.42 + w2 * 0.38 + ripple * 0.35) * env;
+            const radius = Math.min(0.43, strength * 0.43) * spacing;
+            if (radius < 0.4) continue;
+            const alpha = (0.35 + 0.55 * Math.min(1, strength)) * amt;
+            const idx = alpha < 0.25 ? 0 : alpha < 0.45 ? 1 : alpha < 0.65 ? 2 : 3;
+            buckets[idx].moveTo(px + radius, gy);
+            buckets[idx].arc(px, gy, radius, 0, Math.PI * 2);
+          }
+        }
+        x.globalCompositeOperation = 'screen';
+        [0.18, 0.38, 0.58, 0.82].forEach((a, i) => { x.fillStyle = `rgba(220,240,255,${a})`; x.fill(buckets[i]); });
+        x.globalCompositeOperation = 'source-over';
+      }
+    }
     x.restore(); x.restore(); return;
   }
   const gemG = style === 'gemini-f' ? 'f' : style === 'gemini-m' ? 'm' : null;
@@ -3089,7 +3172,7 @@ function makeHalftoneBloom(img){
 
 function makeScene(img, W, H, audio, dur, preview){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
+  const x = c.getContext('2d', {alpha: false});
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   // blurred backdrop (drawn once)
   const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
@@ -3102,11 +3185,13 @@ function makeScene(img, W, H, audio, dur, preview){
   const halftone = ($('vRestyle').checked || $('vDots').checked) ? makeHalftoneBloom(img) : null;
   const caps = captionTimeline(dur);
   const ch = audio.getChannelData(0), sr = audio.sampleRate;
-  const level = t => {                                       // loudness around time t (0..1)
-    const i0 = Math.max(0, Math.floor((t - 0.05) * sr)), i1 = Math.min(ch.length, i0 + Math.floor(0.1 * sr));
+  const levelCache = new Float32Array(Math.ceil(dur / 0.05) + 2);
+  for (let li = 0; li < levelCache.length; li++){
+    const t = li * 0.05, i0 = Math.max(0, Math.floor((t - 0.05) * sr)), i1 = Math.min(ch.length, i0 + Math.floor(0.1 * sr));
     let sum = 0; for (let i = i0; i < i1; i += 8) sum += ch[i] * ch[i];
-    return Math.min(1, Math.sqrt(sum / Math.max(1, (i1 - i0) / 8)) * 4);
-  };
+    levelCache[li] = Math.min(1, Math.sqrt(sum / Math.max(1, (i1 - i0) / 8)) * 4);
+  }
+  const level = t => levelCache[Math.max(0, Math.min(levelCache.length - 1, Math.round(t / 0.05)))];
   const barState = new Float32Array(128);
   const capFont = Math.round(Math.min(W, H) * 0.045);
   const capNow = $('capNow').value, capDone = $('capDone').value, capNext = $('capNext').value, capBg = +$('capBg').value;
@@ -3150,7 +3235,7 @@ function makeScene(img, W, H, audio, dur, preview){
     const gPulse = Math.exp(-Math.pow((u6 - 0.16) / 0.075, 2)) + Math.exp(-Math.pow((u6 - 0.68) / 0.075, 2));
     const bright = 1 + (restyle ? 0.07 * gPulse : 0) + ($('vPulse').checked ? lv * 0.12 : 0);
     x.save();
-    if (restyle || $('vPulse').checked) x.filter = `brightness(${bright.toFixed(3)}) contrast(1.05) saturate(1.06)`;
+    if (restyle || $('vPulse').checked) x.filter = `brightness(${(Math.round(bright * 50) / 50).toFixed(2)}) contrast(1.05) saturate(1.06)`;
     x.drawImage(img, rx, ry, w, h);
     x.restore();
     if (halftone && (restyle || $('vDots').checked))
@@ -3175,7 +3260,7 @@ function makeScene(img, W, H, audio, dur, preview){
       const space = x.measureText(' ').width, maxW = W * 0.84, lh = capFont * 1.75;
       const lines = [[]]; let lw = 0;
       for (const w of cap.words){
-        const ww = x.measureText(w.w).width;
+        const ww = w.ww ?? (w.ww = x.measureText(w.w).width);
         if (lines[lines.length - 1].length && lw + space + ww > maxW){ lines.push([]); lw = 0; }
         const line = lines[lines.length - 1]; line.push({...w, ww}); lw += (line.length > 1 ? space : 0) + ww;
       }
@@ -3259,10 +3344,10 @@ async function resample(buf, rate, chans){
 // Proper MP4 (H.264 + AAC/Opus, with duration) built frame by frame — faster than real time
 async function renderWithWebCodecs(scene, W, H, audio, dur, onProgress, isCancelled){
   const Mux = await loadMp4Muxer();
-  const fps = 30;
+  const fps = 24; // 24fps: 20% fewer frames, TikTok/Reels fine, much faster export
   let vcfg = null;
   for (const codec of ['avc1.640033', 'avc1.4d0033', 'avc1.640028', 'avc1.42e033']){
-    const cfg = {codec, width: W, height: H, bitrate: 6_000_000, framerate: fps, avc: {format: 'avc'}};
+    const cfg = {codec, width: W, height: H, bitrate: 5_000_000, framerate: fps, latencyMode: 'realtime', avc: {format: 'avc'}};
     try{ if ((await VideoEncoder.isConfigSupported(cfg)).supported){ vcfg = cfg; break; } }catch(e){}
   }
   if (!vcfg) throw new Error('H.264 encoder မရ');
@@ -3299,8 +3384,8 @@ async function renderWithWebCodecs(scene, W, H, audio, dur, onProgress, isCancel
     scene.draw(t);
     const vf = new VideoFrame(scene.canvas, {timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / fps)});
     venc.encode(vf, {keyFrame: f % (fps * 2) === 0}); vf.close();
-    if (venc.encodeQueueSize > 6) await new Promise(r => venc.addEventListener('dequeue', r, {once: true}));
-    if (f % 10 === 0){ onProgress(f / frames); await new Promise(r => setTimeout(r, 0)); }
+    if (venc.encodeQueueSize > 12) await new Promise(r => venc.addEventListener('dequeue', r, {once: true}));
+    if (f % 30 === 0){ onProgress(f / frames); await new Promise(r => setTimeout(r, 0)); }
   }
   await venc.flush(); await aenc.flush();
   if (encErr) throw encErr;
