@@ -2685,25 +2685,32 @@ function drawAvatar(x, cx, cy, r, lv, t, style){
     const bob = Math.sin(t * 9) * lv * r * 0.04;
     x.drawImage(avImg, -iw * sc / 2, -ih * sc / 2 + bob, iw * sc, ih * sc);
     if (gemG){
-      // 👄 lip sync: the old cartoon avatar's simple mouth, drawn small over the picture
+      // 👄 lip sync exactly like the old cartoon avatar: same mouth shape,
+      // teeth and tongue, opening with the voice
       const [mx, my] = AV_MOUTH[gemG];
       const cxm = (mx - 0.5) * iw * sc, cym = (my - 0.5) * ih * sc + bob;
       const op = Math.min(1, lv * 2) * (0.82 + 0.18 * Math.sin(t * 23));
-      const mw = r * (0.082 + 0.012 * Math.sin(t * 17) * op), mh = r * 0.085 * op;
+      const mw = r * (0.09 + 0.025 * Math.sin(t * 17) * op), mh = r * 0.14 * op;
       const lip = gemG === 'f' ? '#d84a6b' : '#b5605a';
-      x.fillStyle = gemG === 'f' ? 'rgba(248,205,175,0.85)' : 'rgba(242,178,133,0.85)';
-      x.beginPath(); x.ellipse(cxm, cym, mw * 1.25, Math.max(mh * 1.1, r * 0.032), 0, 0, Math.PI * 2); x.fill();
+      // feathered skin patch so the still mouth underneath does not show through
+      const patch = x.createRadialGradient(cxm, cym, r * 0.01, cxm, cym, mw * 1.35);
+      const skinRgb = gemG === 'f' ? '248,205,175' : '242,178,133';
+      patch.addColorStop(0, `rgba(${skinRgb},0.95)`); patch.addColorStop(1, `rgba(${skinRgb},0)`);
+      x.fillStyle = patch;
+      x.beginPath(); x.ellipse(cxm, cym, mw * 1.35, Math.max(mh * 1.25, r * 0.05), 0, 0, Math.PI * 2); x.fill();
       if (op > 0.08){
         x.fillStyle = '#4a1414'; x.beginPath(); x.moveTo(cxm - mw, cym); x.quadraticCurveTo(cxm, cym - mh * 0.7, cxm + mw, cym); x.quadraticCurveTo(cxm, cym + mh * 1.3, cxm - mw, cym); x.fill();
         x.save(); x.clip();
         x.fillStyle = '#fafafa'; x.fillRect(cxm - mw, cym - mh, mw * 2, mh * 0.55);
         x.fillStyle = '#e57373'; x.beginPath(); x.ellipse(cxm, cym + mh * 0.75, mw * 0.65, mh * 0.45, 0, 0, Math.PI * 2); x.fill();
         x.restore();
-        x.strokeStyle = lip; x.lineWidth = r * 0.014;
+        x.strokeStyle = lip; x.lineWidth = r * 0.018;
         x.beginPath(); x.moveTo(cxm - mw, cym); x.quadraticCurveTo(cxm, cym - mh * 0.7, cxm + mw, cym); x.quadraticCurveTo(cxm, cym + mh * 1.3, cxm - mw, cym); x.stroke();
       } else {
-        x.strokeStyle = lip; x.lineWidth = r * 0.016; x.lineCap = 'round';
-        x.beginPath(); x.moveTo(cxm - mw, cym - r * 0.008); x.quadraticCurveTo(cxm, cym + r * 0.028, cxm + mw, cym - r * 0.008); x.stroke();
+        x.fillStyle = lip;
+        x.beginPath(); x.moveTo(cxm - r * 0.08, cym); x.quadraticCurveTo(cxm - r * 0.025, cym - r * 0.022, cxm, cym - r * 0.01); x.quadraticCurveTo(cxm + r * 0.025, cym - r * 0.022, cxm + r * 0.08, cym);
+        x.quadraticCurveTo(cxm, cym + r * 0.05, cxm - r * 0.08, cym); x.fill();
+        x.strokeStyle = 'rgba(80,20,20,0.6)'; x.lineWidth = r * 0.01; x.beginPath(); x.moveTo(cxm - r * 0.075, cym); x.quadraticCurveTo(cxm, cym + r * 0.018, cxm + r * 0.075, cym); x.stroke();
       }
     }
     x.restore(); x.restore(); return;
