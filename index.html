@@ -2689,22 +2689,22 @@ function drawAvatar(x, cx, cy, r, lv, t, style){
       const [mx, my] = AV_MOUTH[gemG];
       const cxm = (mx - 0.5) * iw * sc, cym = (my - 0.5) * ih * sc + bob;
       const op = Math.min(1, lv * 2) * (0.82 + 0.18 * Math.sin(t * 23));
-      const mw = r * (0.135 + 0.02 * Math.sin(t * 17) * op), mh = r * 0.11 * op;
+      const mw = r * (0.082 + 0.012 * Math.sin(t * 17) * op), mh = r * 0.085 * op;
       const lip = gemG === 'f' ? '#d84a6b' : '#b5605a';
-      // soft skin patch covering the still mouth
-      x.fillStyle = gemG === 'f' ? 'rgba(248,205,175,0.92)' : 'rgba(242,178,133,0.92)';
-      x.beginPath(); x.ellipse(cxm, cym, mw * 1.18, Math.max(mh * 1.15, r * 0.045), 0, 0, Math.PI * 2); x.fill();
+      // soft skin patch covering the still mouth (small, like the old cartoon lip sync)
+      x.fillStyle = gemG === 'f' ? 'rgba(248,205,175,0.85)' : 'rgba(242,178,133,0.85)';
+      x.beginPath(); x.ellipse(cxm, cym, mw * 1.25, Math.max(mh * 1.1, r * 0.032), 0, 0, Math.PI * 2); x.fill();
       if (op > 0.08){
         x.fillStyle = '#4a1414'; x.beginPath(); x.moveTo(cxm - mw, cym); x.quadraticCurveTo(cxm, cym - mh * 0.7, cxm + mw, cym); x.quadraticCurveTo(cxm, cym + mh * 1.3, cxm - mw, cym); x.fill();
         x.save(); x.clip();
         x.fillStyle = '#fafafa'; x.fillRect(cxm - mw, cym - mh, mw * 2, mh * 0.55);
         x.fillStyle = '#e57373'; x.beginPath(); x.ellipse(cxm, cym + mh * 0.75, mw * 0.65, mh * 0.45, 0, 0, Math.PI * 2); x.fill();
         x.restore();
-        x.strokeStyle = lip; x.lineWidth = r * 0.02;
+        x.strokeStyle = lip; x.lineWidth = r * 0.014;
         x.beginPath(); x.moveTo(cxm - mw, cym); x.quadraticCurveTo(cxm, cym - mh * 0.7, cxm + mw, cym); x.quadraticCurveTo(cxm, cym + mh * 1.3, cxm - mw, cym); x.stroke();
       } else {
-        x.strokeStyle = lip; x.lineWidth = r * 0.022; x.lineCap = 'round';
-        x.beginPath(); x.moveTo(cxm - mw, cym - r * 0.01); x.quadraticCurveTo(cxm, cym + r * 0.035, cxm + mw, cym - r * 0.01); x.stroke();
+        x.strokeStyle = lip; x.lineWidth = r * 0.016; x.lineCap = 'round';
+        x.beginPath(); x.moveTo(cxm - mw, cym - r * 0.008); x.quadraticCurveTo(cxm, cym + r * 0.028, cxm + mw, cym - r * 0.008); x.stroke();
       }
     }
     x.restore(); x.restore(); return;
