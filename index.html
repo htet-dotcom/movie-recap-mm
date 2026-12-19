@@ -397,9 +397,9 @@
         </select></div>
       <div><label>🖼️ ပုံစံ Mode</label>
         <select id="thumbStyle">
-          <option value="neon-noir" selected>🌃 Neo-Noir Neon — အမှောင် + neon အလင်း (အကြံပြု)</option>
+          <option value="neon-noir">🌃 Neo-Noir Neon — အမှောင် + neon အလင်း</option>
           <option value="cyberpunk">🤖 Cyberpunk အပြည့် — neon မြို့၊ alien/machine ရန်သူ</option>
-          <option value="cinematic">🎬 Cinematic ပုံမှန် — မူလပုံစံ</option>
+          <option value="cinematic" selected>🎬 Cinematic ပုံမှန် — မူလပုံစံ</option>
         </select></div>
     </div>
     <small class="hint">🌃 <b>Neo-Noir Neon</b> က ဇာတ်လမ်းရဲ့ ခေတ်/နေရာ/အဝတ်အစားကို မပြောင်းဘဲ အမှောင်အလင်း၊ မြူ၊ စိုစွတ်တဲ့ မြေပြင်နဲ့ ခရမ်း/အပြာ neon အလင်းပုံစံကိုပဲ ယူတယ်။ 🤖 <b>Cyberpunk အပြည့်</b> ကတော့ ဘယ်ကားဖြစ်ဖြစ် neon မြို့ထဲက detective vs alien ပုံစံအဖြစ် ပြောင်းဆွဲတယ်။ Video ထုတ်ရင် ဒီပုံကိုပဲ သုံးမှာမို့ video ပုံပါ ဒီ mode အတိုင်း ထွက်မယ်။</small>
@@ -622,6 +622,12 @@
     </select>
     <label>Animation</label>
     <label class="check"><input type="checkbox" id="vZoom" checked> 🎥 ပုံကို zoom / pan ရွေ့လျားမယ် (Ken Burns)</label>
+    <label class="check"><input type="checkbox" id="vDots" checked> ✨ အစက်လှိုင်း effect — ပုံပေါ်မှာ အစက်အပျောက်အလုံးလေးတွေ လှိုင်းထနေမယ်</label>
+    <div id="dotsBox" class="speedbox">
+      <label>အစက်လှိုင်း အားကောင်း — <b id="vDotsAmtVal">70%</b></label>
+      <input type="range" id="vDotsAmt" min="0.2" max="1" step="0.05" value="0.7" class="slider">
+      <small class="hint">အပေါ်က preview မှာ တန်းမြင်ရမယ် — အစက်လှိုင်းက ပုံပေါ်ကိုပဲ ဖြတ်သွားပြီး စာတန်း/Avatar/QR ပေါ်မှာ မပေါ်ဘူး။</small>
+    </div>
     <label class="check"><input type="checkbox" id="vCaps" checked> 💬 Script ကနေ စာတန်း ထိုးမယ်</label>
     <select id="vCapStyle" style="margin-top:6px">
       <option value="karaoke">စာတန်းပုံစံ: ပြောနေတဲ့ စာလုံးကို တစ်လုံးချင်း အရောင်ပြ (karaoke)</option>
@@ -1575,7 +1581,7 @@ const THUMB_STYLES = {
     direction: 'Natural cinematic look, faithful to the story\'s own genre and era.'
   }
 };
-const thumbStyle = () => THUMB_STYLES[$('thumbStyle').value] || THUMB_STYLES['neon-noir'];
+const thumbStyle = () => THUMB_STYLES[$('thumbStyle').value] || THUMB_STYLES['cinematic'];
 if (store.get('thumb_style') && THUMB_STYLES[store.get('thumb_style')]) $('thumbStyle').value = store.get('thumb_style');
 $('thumbStyle').onchange = () => store.set('thumb_style', $('thumbStyle').value);
 
@@ -2924,6 +2930,35 @@ function drawWave(x, b, vals, st){
   x.restore();
 }
 
+/* ✨ dot-wave: a grid of tiny white dots over the picture, brightening in a
+   diagonal wave band that sweeps across (like the Restyle animation) */
+function drawDotWave(x, rx, ry, rw, rh, t, amt){
+  const gap = Math.max(9, Math.min(rw, rh) / 52);
+  const phase = (t % 4.2) / 4.2;                              // one sweep every 4.2 s
+  const center = -0.3 + phase * 1.8;                          // wave band position (diagonal)
+  const buckets = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+  const alphas = [0.10, 0.28, 0.52, 0.85];
+  let row = 0;
+  for (let py = ry + gap / 2; py < ry + rh; py += gap, row++){
+    for (let px = rx + gap / 2 + (row % 2 ? gap / 2 : 0); px < rx + rw; px += gap){
+      const s = (px - rx) / rw * 0.72 + (py - ry) / rh * 0.48;   // diagonal coordinate
+      const d = (s - center) / 0.17;
+      const band = Math.exp(-d * d);                              // bright inside the wave
+      const shimmer = 0.75 + 0.25 * Math.sin(t * 2.4 + px * 0.018 + py * 0.014);
+      const a = amt * shimmer * (0.05 + 0.95 * band);
+      if (a < 0.045) continue;
+      const r = gap * (0.055 + 0.085 * band);
+      const b = a < 0.18 ? 0 : a < 0.38 ? 1 : a < 0.62 ? 2 : 3;
+      buckets[b].moveTo(px + r, py);
+      buckets[b].arc(px, py, r, 0, Math.PI * 2);
+    }
+  }
+  x.save();
+  x.beginPath(); x.rect(rx, ry, rw, rh); x.clip();
+  buckets.forEach((p, i) => { x.fillStyle = `rgba(255,255,255,${(alphas[i] * Math.min(1, amt + 0.25)).toFixed(3)})`; x.fill(p); });
+  x.restore();
+}
+
 function makeScene(img, W, H, audio, dur, preview){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -2978,6 +3013,7 @@ function makeScene(img, W, H, audio, dur, preview){
     if ($('vPulse').checked) x.filter = `brightness(${(1 + lv * 0.12).toFixed(3)}) contrast(1.05)`;
     x.drawImage(img, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h);
     x.restore();
+    if ($('vDots').checked) drawDotWave(x, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h, t, +$('vDotsAmt').value);
     x.fillStyle = vignette; x.fillRect(0, 0, W, H);
     // audio waveform
     if ($('vBars').checked){
@@ -3214,7 +3250,7 @@ $('vSave').onclick = () => {
   document.body.appendChild(a); a.click(); a.remove();
 };
 if (store.get('opt_avPos') === 'r') store.set('opt_avPos', 'br'); if (store.get('opt_avPos') === 'l') store.set('opt_avPos', 'bl');
-['vSize', 'vZoom', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize', 'vQr', 'vQrSize', 'qrDark', 'qrLight', 'qrRing', 'qrBorder', 'qrRound', 'qrAlpha', 'qrLabel', 'qrLabelColor', 'qrAnim', 'qrWhen', 'wvStyle', 'wvC1', 'wvC2', 'wvGlow', 'wvCount', 'wvHeight', 'wvWidth', 'wvThick'].forEach(id => {
+['vSize', 'vZoom', 'vDots', 'vDotsAmt', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize', 'vQr', 'vQrSize', 'qrDark', 'qrLight', 'qrRing', 'qrBorder', 'qrRound', 'qrAlpha', 'qrLabel', 'qrLabelColor', 'qrAnim', 'qrWhen', 'wvStyle', 'wvC1', 'wvC2', 'wvGlow', 'wvCount', 'wvHeight', 'wvWidth', 'wvThick'].forEach(id => {
   const el = $(id), k = 'opt_' + id, v = store.get(k);
   if (v !== null) el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v);
   el.addEventListener('change', () => store.set(k, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value));
@@ -3254,6 +3290,14 @@ $('wvReset').onclick = () => {
   delete vLayout.wv; saveLayout(); wvUi();
 };
 wvUi();
+// dot-wave settings: label + show/hide
+function dotsUi(){
+  $('dotsBox').hidden = !$('vDots').checked;
+  $('vDotsAmtVal').textContent = Math.round(+$('vDotsAmt').value * 100) + '%';
+}
+['vDots', 'vDotsAmt'].forEach(id => $(id).addEventListener('input', dotsUi));
+$('vDots').addEventListener('change', dotsUi);
+dotsUi();
 // QR settings: labels, contrast warning, presets, reset
 const QR_DEFAULTS = {vQrSize: '0.14', qrDark: '#000000', qrLight: '#FFFFFF', qrRing: '#FFFFFF', qrBorder: '0', qrRound: '0.5', qrAlpha: '1', qrLabel: '', qrLabelColor: '#000000', qrAnim: 'none', qrWhen: 'all'};
 const lum = c => { const [r, g, b] = hexRgb(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
