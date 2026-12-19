@@ -395,7 +395,14 @@
           <option value="16:9">16:9 — YouTube</option>
           <option value="1:1">1:1 — Facebook post</option>
         </select></div>
+      <div><label>🖼️ ပုံစံ Mode</label>
+        <select id="thumbStyle">
+          <option value="neon-noir" selected>🌃 Neo-Noir Neon — အမှောင် + neon အလင်း (အကြံပြု)</option>
+          <option value="cyberpunk">🤖 Cyberpunk အပြည့် — neon မြို့၊ alien/machine ရန်သူ</option>
+          <option value="cinematic">🎬 Cinematic ပုံမှန် — မူလပုံစံ</option>
+        </select></div>
     </div>
+    <small class="hint">🌃 <b>Neo-Noir Neon</b> က ဇာတ်လမ်းရဲ့ ခေတ်/နေရာ/အဝတ်အစားကို မပြောင်းဘဲ အမှောင်အလင်း၊ မြူ၊ စိုစွတ်တဲ့ မြေပြင်နဲ့ ခရမ်း/အပြာ neon အလင်းပုံစံကိုပဲ ယူတယ်။ 🤖 <b>Cyberpunk အပြည့်</b> ကတော့ ဘယ်ကားဖြစ်ဖြစ် neon မြို့ထဲက detective vs alien ပုံစံအဖြစ် ပြောင်းဆွဲတယ်။ Video ထုတ်ရင် ဒီပုံကိုပဲ သုံးမှာမို့ video ပုံပါ ဒီ mode အတိုင်း ထွက်မယ်။</small>
     <div class="btns">
       <button id="thumbBtn" type="button">🖼️ Thumbnail prompt ရေးမယ် (API)</button>
       <button class="ghost" id="thumbAppPrompt" type="button">💬 Gemini app မှာ ပုံဆွဲခိုင်းဖို့ prompt copy</button>
@@ -1553,6 +1560,25 @@ $('pasteOk').onclick = () => {
 };
 $('pasteCancel').onclick = () => { $('pasteBox').hidden = true; };
 
+/* ---------- ⑤ 🖼️ thumbnail image style modes ---------- */
+const THUMB_STYLES = {
+  'neon-noir': {
+    styleLine: 'dark cinematic neo-noir digital painting, photorealistic yet painterly, deep blue-teal shadows, magenta-purple and cyan neon rim light, volumetric fog and smoke, wet reflective surfaces, dramatic chiaroscuro lighting, ultra-detailed, strong contrast that reads well on a phone',
+    direction: 'Apply this as a VISUAL TREATMENT ONLY: keep the story\'s own era, setting, clothing and props faithful — do NOT turn it into sci-fi or cyberpunk unless the story itself is. Borrow only the mood and composition: a lone hero in the foreground facing the threat, one glowing focal element between them, rain, fog or smoke and purple/cyan colored light where the setting allows it, and a dark moody background with real depth.'
+  },
+  'cyberpunk': {
+    styleLine: 'full cyberpunk neo-noir digital painting: rain-soaked neon alley in a futuristic city, a trench-coat detective hero, alien or machine antagonists, a small glowing hologram, magenta and cyan neon signs, flying vehicles in a stormy sky, wet pavement reflections, volumetric smoke, photorealistic yet painterly, ultra-detailed, strong contrast that reads well on a phone',
+    direction: 'Reimagine the story hook INSIDE this cyberpunk world even if the original movie is not sci-fi: the hero as a lone detective figure in the foreground, the threat as alien/machine antagonists facing them, one glowing hologram-like focal element between them. Anonymous fictional characters only.'
+  },
+  'cinematic': {
+    styleLine: 'photorealistic cinematic digital art, sharp details, dramatic lighting, shallow depth of field, strong contrast that reads well on a phone',
+    direction: 'Natural cinematic look, faithful to the story\'s own genre and era.'
+  }
+};
+const thumbStyle = () => THUMB_STYLES[$('thumbStyle').value] || THUMB_STYLES['neon-noir'];
+if (store.get('thumb_style') && THUMB_STYLES[store.get('thumb_style')]) $('thumbStyle').value = store.get('thumb_style');
+$('thumbStyle').onchange = () => store.set('thumb_style', $('thumbStyle').value);
+
 /* ---------- ⑤ 💬 prompt for the Gemini app to draw the thumbnail itself (no API) ---------- */
 function buildThumbAppPrompt(){
   const ratio = $('thumbRatio').value, fromSubtitle = !hasOutput();
@@ -1567,7 +1593,8 @@ Copyright-safe rules:
 - No actor, character, studio, brand or logo names in the image.
 
 Make it gripping: pick the single most striking, curiosity-provoking moment or idea of the story (the hook) as the clear focal point; do not reveal the ending.${(() => { const o = ($('movieInfo').value.match(/IMDb overview:\s*(.+)/) || [])[1]; return o ? `\nIMDb overview (use it to understand the story): ${o}` : ''; })()}
-Style: photorealistic cinematic digital art, sharp details, dramatic lighting, shallow depth of field, strong contrast that reads well on a phone.
+Style: ${thumbStyle().styleLine}.
+${thumbStyle().direction}
 Composition: leave clear empty space at the top for the title; keep the ${corner} corner completely empty (a small QR code will be placed there).
 ${tl ? tl.replace(/^- Text: /, 'Text: ') + '.\nNo other text, no logos, no watermarks.' : 'No text, no logos, no watermarks.'}
 
@@ -1653,14 +1680,16 @@ Hard rules (copyright safety):
 
 Make it gripping: pick the single most striking, curiosity-provoking visual moment or idea from the story (the hook), and make it the clear focal point. Do not reveal the ending.${(() => { const o = ($('movieInfo').value.match(/IMDb overview:\s*(.+)/) || [])[1]; return o ? `\nIMDb overview (use it to understand the story): ${o}` : ''; })()}
 
+Image style mode (follow it exactly in Subject, Scene and Mood): ${thumbStyle().direction}
+
 Output ONLY the prompt, in exactly this format and nothing else:
 ${THUMB_FIRST(ratio)}
 
 Concept: <one sentence: the hook of the story, without names>
 - Subject: <who/what is in focus, anonymous, with expression and action>
 - Scene: <setting and key props>
-- Mood: <emotion, lighting and color palette>
-- Style: photorealistic cinematic digital art, sharp details, dramatic lighting, shallow depth of field
+- Mood: <emotion, lighting and color palette, matching the style mode below>
+- Style: ${thumbStyle().styleLine}
 - Composition: <camera angle and framing>; the subject sits in the middle/lower part, leaving clear empty space at the top for the title; keep the ${CORNER_EN[$('wmCorner').value] || 'bottom-right'} corner empty (a small QR code will be placed there)
 ${thumbTextLine() ? thumbTextLine() + '\n' : ''}${THUMB_LAST}
 
@@ -1697,6 +1726,9 @@ $('thumbBtn').onclick = async () => {
     text = text.replace(/^```\w*\n?|```$/g, '').trim();
     // make sure the safety lines are always there
     if (!/^Create an original/i.test(text)) text = THUMB_FIRST(ratio) + '\n\n' + text;
+    // the chosen style mode always wins, whatever the model wrote
+    if (/^- Style:/im.test(text)) text = text.replace(/^- Style:.*$/im, '- Style: ' + thumbStyle().styleLine);
+    else text = text.replace(/^- Composition:/im, '- Style: ' + thumbStyle().styleLine + '\n- Composition:');
     text = text.replace(/^- No text, no logos, no watermarks$/im, THUMB_LAST);
     const tl = thumbTextLine();
     if (tl && !/^- Text:/im.test(text)) text = text.replace(/^- No other text.*$/im, '').trim() + '\n' + tl;
