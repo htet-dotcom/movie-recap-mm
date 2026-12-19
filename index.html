@@ -2685,26 +2685,24 @@ function drawAvatar(x, cx, cy, r, lv, t, style){
     const bob = Math.sin(t * 9) * lv * r * 0.04;
     x.drawImage(avImg, -iw * sc / 2, -ih * sc / 2 + bob, iw * sc, ih * sc);
     if (gemG){
-      // 👄 lip sync: animated mouth over the picture's mouth, opens with the voice (like the old cartoon avatar)
+      // 👄 lip sync: stretch the picture's own mouth band vertically so its
+      // real lips/teeth open and close with the voice (no drawn-on mouth)
       const [mx, my] = AV_MOUTH[gemG];
-      const cxm = (mx - 0.5) * iw * sc, cym = (my - 0.5) * ih * sc + bob;
       const op = Math.min(1, lv * 2) * (0.82 + 0.18 * Math.sin(t * 23));
-      const mw = r * (0.082 + 0.012 * Math.sin(t * 17) * op), mh = r * 0.085 * op;
-      const lip = gemG === 'f' ? '#d84a6b' : '#b5605a';
-      // soft skin patch covering the still mouth (small, like the old cartoon lip sync)
-      x.fillStyle = gemG === 'f' ? 'rgba(248,205,175,0.85)' : 'rgba(242,178,133,0.85)';
-      x.beginPath(); x.ellipse(cxm, cym, mw * 1.25, Math.max(mh * 1.1, r * 0.032), 0, 0, Math.PI * 2); x.fill();
-      if (op > 0.08){
-        x.fillStyle = '#4a1414'; x.beginPath(); x.moveTo(cxm - mw, cym); x.quadraticCurveTo(cxm, cym - mh * 0.7, cxm + mw, cym); x.quadraticCurveTo(cxm, cym + mh * 1.3, cxm - mw, cym); x.fill();
-        x.save(); x.clip();
-        x.fillStyle = '#fafafa'; x.fillRect(cxm - mw, cym - mh, mw * 2, mh * 0.55);
-        x.fillStyle = '#e57373'; x.beginPath(); x.ellipse(cxm, cym + mh * 0.75, mw * 0.65, mh * 0.45, 0, 0, Math.PI * 2); x.fill();
-        x.restore();
-        x.strokeStyle = lip; x.lineWidth = r * 0.014;
-        x.beginPath(); x.moveTo(cxm - mw, cym); x.quadraticCurveTo(cxm, cym - mh * 0.7, cxm + mw, cym); x.quadraticCurveTo(cxm, cym + mh * 1.3, cxm - mw, cym); x.stroke();
-      } else {
-        x.strokeStyle = lip; x.lineWidth = r * 0.016; x.lineCap = 'round';
-        x.beginPath(); x.moveTo(cxm - mw, cym - r * 0.008); x.quadraticCurveTo(cxm, cym + r * 0.028, cxm + mw, cym - r * 0.008); x.stroke();
+      if (op > 0.02){
+        const bandH = ih * 0.055, srcY = my * ih - bandH / 2;
+        const destH = bandH * sc * (1 + op * 1.1);
+        const destY = (my - 0.5) * ih * sc + bob - destH / 2;
+        // only the mouth width stretches; fade the sides by drawing in slices
+        const mouthW = iw * 0.34, srcX = mx * iw - mouthW / 2;
+        const slices = 24;
+        for (let i = 0; i < slices; i++){
+          const u = i / (slices - 1), fall = Math.sin(Math.PI * u);   // strongest at centre
+          const h = bandH * sc * (1 + op * 1.1 * fall);
+          const sx = srcX + mouthW * i / slices, sw = mouthW / slices + 1;
+          x.drawImage(avImg, sx, srcY, sw, bandH,
+            (sx / iw - 0.5) * iw * sc, (my - 0.5) * ih * sc + bob - h / 2, sw * sc, h);
+        }
       }
     }
     x.restore(); x.restore(); return;
