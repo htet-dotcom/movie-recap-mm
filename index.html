@@ -628,8 +628,8 @@
       <input type="range" id="vDotsAmt" min="0.2" max="1" step="0.05" value="0.7" class="slider">
       <small class="hint">အပေါ်က preview မှာ တန်းမြင်ရမယ် — အစက်လှိုင်းက ပုံပေါ်ကိုပဲ ဖြတ်သွားပြီး စာတန်း/Avatar/QR ပေါ်မှာ မပေါ်ဘူး။</small>
     </div>
-    <label class="check"><input type="checkbox" id="vRestyle" checked> 🌊 နောက်ပုံ အလှုပ် + အလင်း — ပုံက ဖြည်းဖြည်းချင်း zoom/sway လှုပ်ပြီး အလင်းလှိုင်း ဖြတ်သွားမယ် (Restyle ပုံစံ)</label>
-    <small class="hint">ဒါဖွင့်ထားရင် Ken Burns အစား နောက်ပုံက နူးညံ့စွာ လှုပ်နေပြီး အစက်လှိုင်းနဲ့ အတူ အလင်းတန်း ဖြတ်သွားမယ်။</small>
+    <label class="check"><input type="checkbox" id="vRestyle" checked> 🌊 နောက်ပုံ အလှုပ် + အလင်း — ပုံက မသိမသာ လှိုင်းလိုတွန့်ပြီး လှုပ်နေမယ်၊ အလင်းက အလယ်ကနေ ဖြာထွက်မယ် (Restyle ပုံစံ)</label>
+    <small class="hint">ဒါဖွင့်ထားရင် Ken Burns အစား ပုံကိုယ်တိုင် ရေလှိုင်းလို တွန့်လှုပ်နေပြီး အလင်းနဲ့ အစက်လေးတွေက အလယ်ကနေ အပြင်ဘက်ကို ပြေးပြီး ပျောက်သွားမယ်။</small>
     <label class="check"><input type="checkbox" id="vCaps" checked> 💬 Script ကနေ စာတန်း ထိုးမယ်</label>
     <select id="vCapStyle" style="margin-top:6px">
       <option value="karaoke">စာတန်းပုံစံ: ပြောနေတဲ့ စာလုံးကို တစ်လုံးချင်း အရောင်ပြ (karaoke)</option>
@@ -2986,6 +2986,96 @@ function drawLightSweep(x, rx, ry, rw, rh, t){
   x.restore();
 }
 
+/* 🌊 Restyle ripple renderer (WebGL): the picture itself ripples subtly like
+   water, light radiates from the centre in expanding rings, and the dot grid
+   rides the same ring outward and disappears. Returns null if WebGL is
+   unavailable (the 2D dot-wave/light-sweep above is the fallback). */
+let rippleCache = null;
+function makeRippleRenderer(img, W, H){
+  if (rippleCache && rippleCache.img === img && rippleCache.W === W && rippleCache.H === H) return rippleCache.renderer;
+  const renderer = buildRippleRenderer(img, W, H);
+  if (rippleCache && rippleCache.renderer && rippleCache.renderer.lose) rippleCache.renderer.lose();
+  rippleCache = {img, W, H, renderer};
+  return renderer;
+}
+function buildRippleRenderer(img, W, H){
+  try{
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const gl = cv.getContext('webgl', {alpha: true, premultipliedAlpha: false}) || cv.getContext('experimental-webgl');
+    if (!gl) return null;
+    const vs = 'attribute vec2 aPos; varying vec2 vUv; void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }';
+    const fs = `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D uTex;
+      uniform vec4 uRect;      // image rect in frame uv: x, y, w, h (y from top)
+      uniform float uTime, uDots, uDotsAmt, uBright;
+      void main(){
+        vec2 p = vec2(vUv.x, 1.0 - vUv.y);
+        vec2 uv = (p - uRect.xy) / uRect.zw;
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0){ gl_FragColor = vec4(0.0); return; }
+        float aspect = uRect.z / uRect.w * (float(${W}) / float(${H}));
+        vec2 q = (uv - 0.5) * vec2(aspect, 1.0);
+        float dist = length(q);
+        vec2 dir = dist > 0.0001 ? q / dist : vec2(0.0);
+        float phase = fract(uTime / 4.2);
+        float ringR = phase * 0.95;
+        float ring = exp(-pow((dist - ringR) / 0.14, 2.0));
+        // subtle water ripple of the picture itself, stronger on the ring
+        float amp = 0.0028 + 0.0042 * ring;
+        vec2 rip = dir * amp * sin(dist * 58.0 - uTime * 3.6);
+        rip.x += 0.0016 * sin(uv.y * 42.0 - uTime * 2.2);
+        vec2 duv = uv + rip / vec2(aspect, 1.0);
+        vec3 col = texture2D(uTex, clamp(duv, 0.001, 0.999)).rgb * uBright;
+        // light radiating from the centre: breathing core + expanding ring
+        float core = exp(-dist * 3.2) * (0.10 + 0.045 * sin(uTime * 1.4));
+        col += vec3(0.72, 0.86, 1.0) * (core + ring * 0.20);
+        // dot grid riding the ripple, lit by the ring, running outward
+        if (uDots > 0.5){
+          vec2 g = (duv - 0.5) * vec2(aspect, 1.0) * 54.0;
+          g.x += mod(floor(g.y), 2.0) * 0.5;
+          vec2 cell = fract(g) - 0.5;
+          float dotR = 0.13 + 0.11 * ring;
+          float mask = smoothstep(dotR, dotR * 0.45, length(cell));
+          float shimmer = 0.8 + 0.2 * sin(uTime * 2.4 + dist * 22.0);
+          float a = mask * uDotsAmt * shimmer * (0.05 + 0.95 * ring);
+          col = mix(col, vec3(1.0), clamp(a, 0.0, 0.9));
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }`;
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
+    const vsh = sh(gl.VERTEX_SHADER, vs), fsh = sh(gl.FRAGMENT_SHADER, fs);
+    if (!vsh || !fsh) return null;
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vsh); gl.attachShader(prog, fsh); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    gl.useProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(prog, 'aPos');
+    gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);   // shader uv is top-down
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    const U = n => gl.getUniformLocation(prog, n);
+    const uRect = U('uRect'), uTime = U('uTime'), uDots = U('uDots'), uDotsAmt = U('uDotsAmt'), uBright = U('uBright');
+    gl.viewport(0, 0, W, H);
+    return {canvas: cv, lose(){ const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }, draw(rx, ry, rw, rh, t, dots, amt, bright){
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform4f(uRect, rx / W, ry / H, rw / W, rh / H);
+      gl.uniform1f(uTime, t); gl.uniform1f(uDots, dots ? 1 : 0);
+      gl.uniform1f(uDotsAmt, amt); gl.uniform1f(uBright, bright);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }};
+  }catch(e){ return null; }
+}
+
 function makeScene(img, W, H, audio, dur, preview){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -2998,6 +3088,7 @@ function makeScene(img, W, H, audio, dur, preview){
   const vignette = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
   vignette.addColorStop(0, 'rgba(0,0,0,0)'); vignette.addColorStop(1, 'rgba(0,0,0,0.55)');
   const fit = Math.min(W / iw, H / ih);                        // whole picture visible
+  const ripple = ($('vRestyle').checked || $('vDots').checked) ? makeRippleRenderer(img, W, H) : null;
   const caps = captionTimeline(dur);
   const ch = audio.getChannelData(0), sr = audio.sampleRate;
   const level = t => {                                       // loudness around time t (0..1)
@@ -3043,13 +3134,20 @@ function makeScene(img, W, H, audio, dur, preview){
     }
     if ($('vPulse').checked){ z *= 1 + lv * 0.015; dx += Math.sin(t * 13) * lv * 3; dy += Math.cos(t * 11) * lv * 3; }
     const w = iw * fit * z, h = ih * fit * z;
-    x.save();
+    const rx = (W - w) / 2 + dx, ry = (H - h) / 2 + dy;
     const bright = 1 + (restyle ? 0.035 + 0.03 * Math.sin(t * 1.4) : 0) + ($('vPulse').checked ? lv * 0.12 : 0);
-    if (restyle || $('vPulse').checked) x.filter = `brightness(${bright.toFixed(3)}) contrast(1.05) saturate(1.06)`;
-    x.drawImage(img, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h);
-    x.restore();
-    if (restyle) drawLightSweep(x, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h, t);
-    if ($('vDots').checked) drawDotWave(x, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h, t, +$('vDotsAmt').value);
+    if (ripple && (restyle || $('vDots').checked)){
+      // 🌊 picture ripples itself; light + dots radiate from the centre
+      ripple.draw(rx, ry, w, h, t, $('vDots').checked, +$('vDotsAmt').value, bright);
+      x.drawImage(ripple.canvas, 0, 0);
+    } else {
+      x.save();
+      if (restyle || $('vPulse').checked) x.filter = `brightness(${bright.toFixed(3)}) contrast(1.05) saturate(1.06)`;
+      x.drawImage(img, rx, ry, w, h);
+      x.restore();
+      if (restyle) drawLightSweep(x, rx, ry, w, h, t);
+      if ($('vDots').checked) drawDotWave(x, rx, ry, w, h, t, +$('vDotsAmt').value);
+    }
     x.fillStyle = vignette; x.fillRect(0, 0, W, H);
     // audio waveform
     if ($('vBars').checked){
