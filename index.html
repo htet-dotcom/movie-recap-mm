@@ -2969,7 +2969,7 @@ function drawLightSweep(x, rx, ry, rw, rh, t){
   x.beginPath(); x.rect(rx, ry, rw, rh); x.clip();
   x.globalCompositeOperation = 'screen';
   // breathing glow
-  const pulse = 0.10 + 0.05 * Math.sin(t * 1.4);
+  const pulse = 0.033 + 0.017 * Math.sin(t * 1.4);
   const rg = x.createRadialGradient(rx + rw / 2, ry + rh * 0.42, 0, rx + rw / 2, ry + rh * 0.42, Math.max(rw, rh) * 0.75);
   rg.addColorStop(0, `rgba(190,225,255,${pulse.toFixed(3)})`);
   rg.addColorStop(1, 'rgba(190,225,255,0)');
@@ -2980,7 +2980,7 @@ function drawLightSweep(x, rx, ry, rw, rh, t){
   const bx = (-0.62 + phase * 1.24) * diag, bw = diag * 0.34;
   const lg = x.createLinearGradient(bx - bw / 2, 0, bx + bw / 2, 0);
   lg.addColorStop(0, 'rgba(255,255,255,0)');
-  lg.addColorStop(0.5, 'rgba(220,240,255,0.34)');
+  lg.addColorStop(0.5, 'rgba(220,240,255,0.11)');
   lg.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = lg; x.fillRect(bx - bw / 2, -diag / 2, bw, diag);
   x.restore();
@@ -3025,8 +3025,8 @@ function buildRippleRenderer(img, W, H){
         vec2 duv = uv;
         vec3 col = texture2D(uTex, clamp(duv, 0.001, 0.999)).rgb * uBright;
         // light radiating from the centre: breathing core + expanding ring
-        float core = exp(-dist * 3.2) * (0.10 + 0.045 * sin(uTime * 1.4));
-        col += vec3(0.72, 0.86, 1.0) * (core + ring * 0.20);
+        float core = exp(-dist * 3.2) * (0.033 + 0.015 * sin(uTime * 1.4));
+        col += vec3(0.72, 0.86, 1.0) * (core + ring * 0.067);
         // dot grid riding the ripple, lit by the ring, running outward
         if (uDots > 0.5){
           vec2 g = (duv - 0.5) * vec2(aspect, 1.0) * 54.0;
