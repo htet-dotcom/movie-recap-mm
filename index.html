@@ -628,6 +628,8 @@
       <input type="range" id="vDotsAmt" min="0.2" max="1" step="0.05" value="0.7" class="slider">
       <small class="hint">အပေါ်က preview မှာ တန်းမြင်ရမယ် — အစက်လှိုင်းက ပုံပေါ်ကိုပဲ ဖြတ်သွားပြီး စာတန်း/Avatar/QR ပေါ်မှာ မပေါ်ဘူး။</small>
     </div>
+    <label class="check"><input type="checkbox" id="vRestyle" checked> 🌊 နောက်ပုံ အလှုပ် + အလင်း — ပုံက ဖြည်းဖြည်းချင်း zoom/sway လှုပ်ပြီး အလင်းလှိုင်း ဖြတ်သွားမယ် (Restyle ပုံစံ)</label>
+    <small class="hint">ဒါဖွင့်ထားရင် Ken Burns အစား နောက်ပုံက နူးညံ့စွာ လှုပ်နေပြီး အစက်လှိုင်းနဲ့ အတူ အလင်းတန်း ဖြတ်သွားမယ်။</small>
     <label class="check"><input type="checkbox" id="vCaps" checked> 💬 Script ကနေ စာတန်း ထိုးမယ်</label>
     <select id="vCapStyle" style="margin-top:6px">
       <option value="karaoke">စာတန်းပုံစံ: ပြောနေတဲ့ စာလုံးကို တစ်လုံးချင်း အရောင်ပြ (karaoke)</option>
@@ -2959,6 +2961,31 @@ function drawDotWave(x, rx, ry, rw, rh, t, amt){
   x.restore();
 }
 
+/* 🌊 light sweep: a soft diagonal glow band crossing the picture in sync
+   with the dot wave, plus a gentle breathing glow */
+function drawLightSweep(x, rx, ry, rw, rh, t){
+  const phase = (t % 4.2) / 4.2;
+  x.save();
+  x.beginPath(); x.rect(rx, ry, rw, rh); x.clip();
+  x.globalCompositeOperation = 'screen';
+  // breathing glow
+  const pulse = 0.10 + 0.05 * Math.sin(t * 1.4);
+  const rg = x.createRadialGradient(rx + rw / 2, ry + rh * 0.42, 0, rx + rw / 2, ry + rh * 0.42, Math.max(rw, rh) * 0.75);
+  rg.addColorStop(0, `rgba(190,225,255,${pulse.toFixed(3)})`);
+  rg.addColorStop(1, 'rgba(190,225,255,0)');
+  x.fillStyle = rg; x.fillRect(rx, ry, rw, rh);
+  // diagonal light band, same timing as the dot wave
+  const cx = rx + rw / 2, cy = ry + rh / 2, diag = Math.hypot(rw, rh);
+  x.translate(cx, cy); x.rotate(-0.42);
+  const bx = (-0.62 + phase * 1.24) * diag, bw = diag * 0.34;
+  const lg = x.createLinearGradient(bx - bw / 2, 0, bx + bw / 2, 0);
+  lg.addColorStop(0, 'rgba(255,255,255,0)');
+  lg.addColorStop(0.5, 'rgba(220,240,255,0.34)');
+  lg.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = lg; x.fillRect(bx - bw / 2, -diag / 2, bw, diag);
+  x.restore();
+}
+
 function makeScene(img, W, H, audio, dur, preview){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -2997,10 +3024,17 @@ function makeScene(img, W, H, audio, dur, preview){
     hit.cap = hit.av = hit.qr = hit.wv = null;
     const lv = level(t);
     x.globalAlpha = 1; x.filter = 'none';
-    x.drawImage(bg, 0, 0);
-    // Ken Burns: 7-second moves that alternate zoom in/out and drift
+    const restyle = $('vRestyle').checked;
+    if (restyle) x.drawImage(bg, -W * 0.02 - Math.sin(t * 0.42) * W * 0.006, -H * 0.02 - Math.cos(t * 0.34) * H * 0.005, W * 1.04, H * 1.04);
+    else x.drawImage(bg, 0, 0);
     let z = 1, dx = 0, dy = 0;
-    if ($('vZoom').checked){
+    if (restyle){
+      // 🌊 background picture movement: slow breathing zoom + gentle sway
+      z = 1.035 + 0.028 * Math.sin(t * 0.55);
+      dx = Math.sin(t * 0.42) * W * 0.009;
+      dy = Math.cos(t * 0.34) * H * 0.007;
+    } else if ($('vZoom').checked){
+      // Ken Burns: 7-second moves that alternate zoom in/out and drift
       const seg = Math.floor(t / 7), u = ease((t % 7) / 7);
       const zin = seg % 2 === 0;
       z = zin ? 1.0 + 0.16 * u : 1.16 - 0.16 * u;
@@ -3010,9 +3044,11 @@ function makeScene(img, W, H, audio, dur, preview){
     if ($('vPulse').checked){ z *= 1 + lv * 0.015; dx += Math.sin(t * 13) * lv * 3; dy += Math.cos(t * 11) * lv * 3; }
     const w = iw * fit * z, h = ih * fit * z;
     x.save();
-    if ($('vPulse').checked) x.filter = `brightness(${(1 + lv * 0.12).toFixed(3)}) contrast(1.05)`;
+    const bright = 1 + (restyle ? 0.035 + 0.03 * Math.sin(t * 1.4) : 0) + ($('vPulse').checked ? lv * 0.12 : 0);
+    if (restyle || $('vPulse').checked) x.filter = `brightness(${bright.toFixed(3)}) contrast(1.05) saturate(1.06)`;
     x.drawImage(img, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h);
     x.restore();
+    if (restyle) drawLightSweep(x, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h, t);
     if ($('vDots').checked) drawDotWave(x, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h, t, +$('vDotsAmt').value);
     x.fillStyle = vignette; x.fillRect(0, 0, W, H);
     // audio waveform
@@ -3250,7 +3286,7 @@ $('vSave').onclick = () => {
   document.body.appendChild(a); a.click(); a.remove();
 };
 if (store.get('opt_avPos') === 'r') store.set('opt_avPos', 'br'); if (store.get('opt_avPos') === 'l') store.set('opt_avPos', 'bl');
-['vSize', 'vZoom', 'vDots', 'vDotsAmt', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize', 'vQr', 'vQrSize', 'qrDark', 'qrLight', 'qrRing', 'qrBorder', 'qrRound', 'qrAlpha', 'qrLabel', 'qrLabelColor', 'qrAnim', 'qrWhen', 'wvStyle', 'wvC1', 'wvC2', 'wvGlow', 'wvCount', 'wvHeight', 'wvWidth', 'wvThick'].forEach(id => {
+['vSize', 'vZoom', 'vDots', 'vDotsAmt', 'vRestyle', 'vCaps', 'vCapStyle', 'vBars', 'vPulse', 'capNow', 'capDone', 'capNext', 'capBg', 'vAvatar', 'avStyle', 'avPos', 'avSize', 'vQr', 'vQrSize', 'qrDark', 'qrLight', 'qrRing', 'qrBorder', 'qrRound', 'qrAlpha', 'qrLabel', 'qrLabelColor', 'qrAnim', 'qrWhen', 'wvStyle', 'wvC1', 'wvC2', 'wvGlow', 'wvCount', 'wvHeight', 'wvWidth', 'wvThick'].forEach(id => {
   const el = $(id), k = 'opt_' + id, v = store.get(k);
   if (v !== null) el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v);
   el.addEventListener('change', () => store.set(k, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value));
