@@ -1606,19 +1606,19 @@ function buildThumbAppPrompt(){
   const ratio = $('thumbRatio').value, fromSubtitle = !hasOutput();
   const source = fromSubtitle ? subText : $('output').textContent.trim();
   const corner = CORNER_EN[$('wmCorner').value] || 'bottom-right';
-  const tl = thumbTextLine();
+  const title = $('title').value.trim(), year = $('year').value.trim();
+  const titleLine = title
+    ? `Text in the image: ONLY the movie name "${title}"${year ? ` with "${year}" in smaller letters right under it` : ''}, in large, bold, clean, highly readable modern sans-serif letters at the VERY TOP, centered (original design, NOT the official logo or title font); spell it exactly as written.`
+    : `Text in the image: find the movie name from the ${fromSubtitle ? 'subtitle' : 'script'} below and write ONLY that movie name in the image, in large, bold, clean, highly readable modern sans-serif letters at the VERY TOP, centered (original design, NOT the official logo or title font); spell it exactly as written in the ${fromSubtitle ? 'subtitle' : 'script'}.`;
   return `Read the ${fromSubtitle ? 'movie subtitle below (dialogue with timestamps — work out the story from it)' : 'Burmese movie-recap script below'} and then CREATE ONE ORIGINAL ${ratio === '9:16' ? 'vertical 9:16' : ratio === '16:9' ? 'horizontal 16:9' : 'square 1:1'} THUMBNAIL IMAGE for it. Generate the image directly — no explanation.
 
-Copyright-safe rules:
-- Do NOT copy or recreate the official poster, any film still, logo or existing artwork.
-- No real people and no actor likeness: show anonymous fictional characters only.
-- No actor, character, studio, brand or logo names in the image.
-
-Make it gripping: pick the single most striking, curiosity-provoking moment or idea of the story (the hook) as the clear focal point; do not reveal the ending.${(() => { const o = ($('movieInfo').value.match(/IMDb overview:\s*(.+)/) || [])[1]; return o ? `\nIMDb overview (use it to understand the story): ${o}` : ''; })()}
+- Do NOT copy the official poster, any film still, logo or existing artwork. No real people or actor likeness: anonymous fictional characters only.
+- Pick the single most striking, curiosity-provoking moment of the story (the hook) as the focal point; do not reveal the ending.
 Style: ${thumbStyle().styleLine}.
 ${thumbStyle().direction}
-Composition: leave clear empty space at the top for the title; keep the ${corner} corner completely empty (a small QR code will be placed there).
-${tl ? tl.replace(/^- Text: /, 'Text: ') + '.\nNo other text, no logos, no watermarks.' : 'No text, no logos, no watermarks.'}
+Composition: subject in the middle/lower part, clear empty space at the top for the movie name; keep the ${corner} corner completely empty (a small QR code will be placed there).
+${titleLine}
+Remove all unnecessary text: no other words or letters anywhere in the image — no captions, no subtitles, no credits, no actor/character/studio/brand names, no logos, no watermarks, no random letters.
 
 ${fromSubtitle ? 'SUBTITLE' : 'SCRIPT'}:
 ${source.slice(0, fromSubtitle ? 90000 : 12000)}`;
