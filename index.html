@@ -2756,6 +2756,36 @@ function drawAvatar(x, cx, cy, r, lv, t, style){
     if (v.paused) v.play().catch(() => {});
     const k = 1.04 + lv * 0.02;
     x.drawImage(v, -r * k, -r * k, 2 * r * k, 2 * r * k);
+    // ✨ thumbnail dot-wave effect over the avatar video too (same 6s cycle)
+    if ($('vDots').checked || $('vRestyle').checked){
+      const u = (t % 6) / 6;
+      const env = smoothstepJs(0.03, 0.16, u) * (1 - smoothstepJs(0.68, 0.85, u));
+      if (env > 0.01){
+        const amt = +$('vDotsAmt').value, spacing = Math.max(5, r * 0.09);
+        const buckets = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+        for (let gy = -r; gy < r; gy += spacing){
+          const ny = gy / (2 * r) + 0.5, off = (Math.round(gy / spacing) % 2) * spacing * 0.5;
+          for (let gx = -r; gx < r; gx += spacing){
+            const px = gx + off, nx = px / (2 * r) + 0.5;
+            if (px * px + gy * gy > r * r) continue;
+            const w1 = Math.sin(nx * 5.0 + ny * 3.8 + u * 2 * Math.PI * 1.6);
+            const w2 = Math.cos(nx * 3.4 - ny * 4.7 - u * 2 * Math.PI * 1.2);
+            const dist = Math.hypot(nx - (0.85 - u * 0.9), ny - (0.35 + u * 0.4));
+            const ripple = Math.sin(dist * 10.5 - u * 2 * Math.PI * 2.8);
+            const strength = smoothstepJs(0.18, 0.95, w1 * 0.42 + w2 * 0.38 + ripple * 0.35) * env;
+            const radius = Math.min(0.43, strength * 0.43) * spacing;
+            if (radius < 0.4) continue;
+            const alpha = (0.35 + 0.55 * Math.min(1, strength)) * amt;
+            const idx = alpha < 0.25 ? 0 : alpha < 0.45 ? 1 : alpha < 0.65 ? 2 : 3;
+            buckets[idx].moveTo(px + radius, gy);
+            buckets[idx].arc(px, gy, radius, 0, Math.PI * 2);
+          }
+        }
+        x.globalCompositeOperation = 'screen';
+        [0.18, 0.38, 0.58, 0.82].forEach((a, i) => { x.fillStyle = `rgba(220,240,255,${a})`; x.fill(buckets[i]); });
+        x.globalCompositeOperation = 'source-over';
+      }
+    }
     x.restore(); x.restore(); return;
   }
   const gemG = style === 'gemini-f' ? 'f' : style === 'gemini-m' ? 'm' : null;
