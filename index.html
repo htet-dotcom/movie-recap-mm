@@ -185,7 +185,7 @@
   .cappreview{margin-top:12px;padding:12px 14px;border-radius:10px;font-weight:700;font-size:1.05rem;line-height:1.7;text-align:center;background:linear-gradient(135deg,#3a2a28,#14100f)}
   .cappreview .n{display:inline-block;transform:scale(1.08)}
   .prevwrap{position:relative;margin:8px auto 0;max-width:300px;border-radius:14px;overflow:hidden;background:#000;box-shadow:var(--md-elev1)}
-  #vPrev{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+  #vPrev{display:block;width:100%;height:auto;touch-action:pan-y;cursor:grab}
   #vPrevEmpty{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:.85rem;text-align:center;padding:12px}
   .avcolors>div{flex:1 1 56px}
   .avcolors label{font-size:.72rem;margin:6px 0 4px}
@@ -569,11 +569,6 @@
     </div>
     <div class="stat" id="vImgStat"></div>
 
-    <label>👁️ Video preview — Avatar၊ စာတန်း၊ QR၊ အသံလှိုင်း ကို လက်နဲ့ ဆွဲပြီး ကြိုက်တဲ့နေရာ ရွှေ့ပါ</label>
-    <div class="prevwrap"><canvas id="vPrev" width="540" height="960"></canvas><div id="vPrevEmpty">ပုံ ရွေးရင် preview ပေါ်မယ်</div></div>
-    <div class="btns" style="justify-content:center">
-      <button type="button" class="ghost cp" id="layoutReset">↺ နေရာတွေ မူလပြန်ထား</button>
-    </div>
     <label class="check"><input type="checkbox" id="vQr" checked> 🔳 QR code ထည့်မယ် (Thumbnail tab က QR) — အမှန်ခြစ် ဖြုတ်ရင် video ထဲ QR လုံးဝ မပါဘူး</label>
     <div id="qrBox" class="speedbox">
       <label>အရွယ် — <b id="vQrSizeVal">14%</b></label>
@@ -610,7 +605,7 @@
         <div><label>ပေါ်မယ့်အချိန်</label>
           <select id="qrWhen"><option value="all">တစ်ချိန်လုံး</option><option value="start">ပထမ ၁၅ စက္ကန့်</option><option value="end">နောက်ဆုံး ၁၅ စက္ကန့်</option><option value="both">အစ + အဆုံး ၁၀ စက္ကန့်စီ</option></select></div>
       </div>
-      <small class="hint">နေရာရွှေ့ချင်ရင် အပေါ်က preview မှာ "QR" ဘောင်ကို ဆွဲပါ။ Preview မှာ အချိန်မရွေး အမြဲပြထားမယ်။</small>
+      <small class="hint">နေရာရွှေ့ချင်ရင် အောက်က preview မှာ "QR" ဘောင်ကို ဆွဲပါ။ Preview မှာ အချိန်မရွေး အမြဲပြထားမယ်။</small>
       <div class="btns"><button type="button" class="ghost cp" id="qrStyleReset">↺ QR မူလပြန်ထား</button></div>
     </div>
 
@@ -626,7 +621,7 @@
     <div id="dotsBox" class="speedbox">
       <label>အစက်လှိုင်း အားကောင်း — <b id="vDotsAmtVal">70%</b></label>
       <input type="range" id="vDotsAmt" min="0.2" max="1" step="0.05" value="0.7" class="slider">
-      <small class="hint">အပေါ်က preview မှာ တန်းမြင်ရမယ် — အစက်လှိုင်းက ပုံပေါ်ကိုပဲ ဖြတ်သွားပြီး စာတန်း/Avatar/QR ပေါ်မှာ မပေါ်ဘူး။</small>
+      <small class="hint">အောက်က preview မှာ တန်းမြင်ရမယ် — အစက်လှိုင်းက ပုံပေါ်ကိုပဲ ဖြတ်သွားပြီး စာတန်း/Avatar/QR ပေါ်မှာ မပေါ်ဘူး။</small>
     </div>
     <label class="check"><input type="checkbox" id="vRestyle" checked> 🌊 နောက်ပုံ အလှုပ် + Bloom အလင်း — ပုံမပျက်ဘဲ zoom ဖြည်းဖြည်းဆွဲပြီး အလင်းပြင်းတဲ့နေရာတွေ တောက်တက်မယ် (Restyle ပုံစံ)</label>
     <small class="hint">ဒါဖွင့်ထားရင် Ken Burns အစား ပုံက မပျက်ဘဲ ၆ စက္ကန့် cycle နဲ့ zoom ဆွဲလိုက် ပြန်လျော့လိုက် လှုပ်နေပြီး bloom အလင်း နှစ်ချက် တောက်တက်မယ်။</small>
@@ -688,7 +683,7 @@
       <input type="range" id="wvWidth" min="0.15" max="1" step="0.05" value="0.6" class="slider">
       <label>Bar အထူ — <b id="wvThickVal">60%</b></label>
       <input type="range" id="wvThick" min="0.15" max="1" step="0.05" value="0.6" class="slider">
-      <small class="hint">နေရာရွှေ့ချင်ရင် အပေါ်က preview မှာ "🔊 လှိုင်း" ဘောင်ကို ဆွဲပါ။</small>
+      <small class="hint">နေရာရွှေ့ချင်ရင် အောက်က preview မှာ "🔊 လှိုင်း" ဘောင်ကို ဆွဲပါ။</small>
       <div class="btns"><button type="button" class="ghost cp" id="wvReset">↺ လှိုင်း မူလပြန်ထား</button></div>
     </div>
     <label class="check"><input type="checkbox" id="vPulse" checked> ✨ အသံနဲ့လိုက်ပြီး ပုံ လှုပ်ခါ / အလင်းပြောင်း</label>
@@ -732,10 +727,15 @@
         <label>ကိုယ်ပိုင်ပုံ (ကိုယ့်မျက်နှာ / logo)</label>
         <input type="file" id="avPhoto" accept="image/*">
       </div>
-      <small class="hint">👆 Avatar ကို အသေး/အကြီး slider နဲ့ ချိန်ပြီး၊ အပေါ် preview မှာ ဆွဲပြီး movie နေရာတိုင်းကို ရွေ့လို့ရတယ်။</small>
+      <small class="hint">👆 Avatar ကို အသေး/အကြီး slider နဲ့ ချိန်ပြီး၊ အောက် preview မှာ ဆွဲပြီး movie နေရာတိုင်းကို ရွေ့လို့ရတယ်။</small>
       <canvas id="avPreview" width="220" height="220" style="display:block;margin:12px auto 0;width:110px;height:110px"></canvas>
     </div>
 
+    <label>👁️ Video preview — Avatar၊ စာတန်း၊ QR၊ အသံလှိုင်း ကို လက်နဲ့ ဆွဲပြီး ကြိုက်တဲ့နေရာ ရွှေ့ပါ</label>
+    <div class="prevwrap"><canvas id="vPrev" width="540" height="960"></canvas><div id="vPrevEmpty">ပုံ ရွေးရင် preview ပေါ်မယ်</div></div>
+    <div class="btns" style="justify-content:center">
+      <button type="button" class="ghost cp" id="layoutReset">↺ နေရာတွေ မူလပြန်ထား</button>
+    </div>
     <div class="btns">
       <button id="vMake" type="button" disabled>🎬 Video ထုတ်မယ်</button>
       <button class="ghost" id="vStop" type="button" disabled>ရပ်မယ်</button>
@@ -754,6 +754,17 @@
 <script src="assets/avatar-m.js"></script>
 <script src="assets/avatar-f.js"></script>
 <script>
+
+// 👆 scroll guard: swiping up/down to scroll must not tap buttons underneath
+(() => {
+  let sx = 0, sy = 0, moved = false;
+  document.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; moved = false; }, {passive: true});
+  document.addEventListener('touchmove', e => { const t = e.touches[0]; if (Math.abs(t.clientY - sy) > 12 || Math.abs(t.clientX - sx) > 12) moved = true; }, {passive: true});
+  document.addEventListener('click', e => {
+    if (moved && e.target.closest('button, label.check, label.chip, .cp')){ e.preventDefault(); e.stopPropagation(); moved = false; }
+  }, true);
+})();
+
 /* ---------- small helpers ---------- */
 const $ = id => document.getElementById(id);
 const store = {
