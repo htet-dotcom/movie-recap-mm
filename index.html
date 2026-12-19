@@ -628,8 +628,8 @@
       <input type="range" id="vDotsAmt" min="0.2" max="1" step="0.05" value="0.7" class="slider">
       <small class="hint">အပေါ်က preview မှာ တန်းမြင်ရမယ် — အစက်လှိုင်းက ပုံပေါ်ကိုပဲ ဖြတ်သွားပြီး စာတန်း/Avatar/QR ပေါ်မှာ မပေါ်ဘူး။</small>
     </div>
-    <label class="check"><input type="checkbox" id="vRestyle" checked> 🌊 နောက်ပုံ အလှုပ် + အလင်း — ပုံက မသိမသာ လှိုင်းလိုတွန့်ပြီး လှုပ်နေမယ်၊ အလင်းက အလယ်ကနေ ဖြာထွက်မယ် (Restyle ပုံစံ)</label>
-    <small class="hint">ဒါဖွင့်ထားရင် Ken Burns အစား ပုံကိုယ်တိုင် ရေလှိုင်းလို တွန့်လှုပ်နေပြီး အလင်းနဲ့ အစက်လေးတွေက အလယ်ကနေ အပြင်ဘက်ကို ပြေးပြီး ပျောက်သွားမယ်။</small>
+    <label class="check"><input type="checkbox" id="vRestyle" checked> 🌊 နောက်ပုံ အလှုပ် + အလင်း — ပုံမပျက်ဘဲ ဖြည်းဖြည်းချင်း လှုပ်နေမယ်၊ အလင်းက အလယ်ကနေ ဖြာထွက်မယ် (Restyle ပုံစံ)</label>
+    <small class="hint">ဒါဖွင့်ထားရင် Ken Burns အစား ပုံက မပျက်ဘဲ နူးညံ့စွာ zoom/sway လှုပ်နေပြီး အလင်းနဲ့ အစက်လေးတွေက အလယ်ကနေ အပြင်ဘက်ကို ပြေးပြီး ပျောက်သွားမယ်။</small>
     <label class="check"><input type="checkbox" id="vCaps" checked> 💬 Script ကနေ စာတန်း ထိုးမယ်</label>
     <select id="vCapStyle" style="margin-top:6px">
       <option value="karaoke">စာတန်းပုံစံ: ပြောနေတဲ့ စာလုံးကို တစ်လုံးချင်း အရောင်ပြ (karaoke)</option>
@@ -3021,11 +3021,8 @@ function buildRippleRenderer(img, W, H){
         float phase = fract(uTime / 4.2);
         float ringR = phase * 0.95;
         float ring = exp(-pow((dist - ringR) / 0.14, 2.0));
-        // subtle water ripple of the picture itself, stronger on the ring
-        float amp = 0.0028 + 0.0042 * ring;
-        vec2 rip = dir * amp * sin(dist * 58.0 - uTime * 3.6);
-        rip.x += 0.0016 * sin(uv.y * 42.0 - uTime * 2.2);
-        vec2 duv = uv + rip / vec2(aspect, 1.0);
+        // the picture itself is NOT distorted — only the light and dots move
+        vec2 duv = uv;
         vec3 col = texture2D(uTex, clamp(duv, 0.001, 0.999)).rgb * uBright;
         // light radiating from the centre: breathing core + expanding ring
         float core = exp(-dist * 3.2) * (0.10 + 0.045 * sin(uTime * 1.4));
