@@ -240,6 +240,8 @@
   input[type=range].slider::-moz-range-thumb{width:24px;height:24px;background:#E53935;box-shadow:0 3px 10px rgba(229,57,53,.45)}
   .item{border-radius:16px}
   .item img{border-radius:10px}
+
+  .cappreview{font-size:1.25rem;line-height:2.1;padding:16px 14px;border-radius:16px}
 </style>
 </head>
 <body>
@@ -695,7 +697,8 @@
       </div>
       <div class="stat" id="capFontStat"></div>
       <div class="btns"><button type="button" class="ghost cp" id="capFontReset" hidden>↺ မူလ font ပြန်သုံး</button></div>
-      <div id="capPreview" class="cappreview"><span class="d">Matt Hagen ဟာ</span> <span class="n">ဟောလိဝုဒ်မှာ</span> <span class="x">နာမည်ကြီးလာတဲ့ သရုပ်ဆောင်။</span></div>
+      <label>👁️ Font preview — စာလုံးအပြည့် ပေါ်မပေါ် ဒီမှာ စစ်ပါ</label>
+      <div id="capPreview" class="cappreview"><span class="d">သူငယ်ချင်းအချင်းချင်း</span> <span class="n">ပြန်ပေးဆွဲမိရာက</span> <span class="x">မထင်မှတ်တဲ့ အန္တရာယ်တွေ</span><br><span class="x">ကြည့်ပြီးသွားကြပြီလား</span> <span class="n">ဇာတ်လမ်းတွဲကြီး</span> <span class="d">သည်းထိတ်ရင်ဖို</span></div>
     </div>
     <small class="hint" id="capHint">Karaoke စာတန်းက 🎙️ ElevenLabs နဲ့ ထုတ်တဲ့ အသံမှာ ရတယ် (စာလုံးတိုင်းရဲ့ အချိန်ကို ElevenLabs က ပေးတယ်)။ ကိုယ်တိုင်ထည့်တဲ့ အသံဖိုင်ဆိုရင် စာကြောင်းလိုက် ပြမယ်။</small>
     <label class="check"><input type="checkbox" id="vBars" checked> 🔊 အသံလှိုင်း (waveform)</label>
