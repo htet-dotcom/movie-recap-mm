@@ -240,6 +240,8 @@
   input[type=range].slider::-moz-range-thumb{width:24px;height:24px;background:#E53935;box-shadow:0 3px 10px rgba(229,57,53,.45)}
   .item{border-radius:16px}
   .item img{border-radius:10px}
+
+  .cappreview{font-size:1.25rem;line-height:2.1;padding:16px 14px;border-radius:16px}
 </style>
 </head>
 <body>
@@ -689,7 +691,14 @@
       </div>
       <label>စာတန်း နောက်ခံ အမှောင် — <b id="capBgVal">62%</b></label>
       <input type="range" id="capBg" min="0" max="0.9" step="0.05" value="0.62" class="slider">
-      <div id="capPreview" class="cappreview"><span class="d">Matt Hagen ဟာ</span> <span class="n">ဟောလိဝုဒ်မှာ</span> <span class="x">နာမည်ကြီးလာတဲ့ သရုပ်ဆောင်။</span></div>
+      <label>🔤 စာတန်း Font (custom .ttf / .otf)</label>
+      <div class="drop" id="capFontDrop">🔤 Font file (.ttf) ကို ဒီမှာ နှိပ်ပြီးရွေး
+        <input type="file" id="capFontFile" accept=".ttf,.otf,.woff,.woff2,font/*" hidden>
+      </div>
+      <div class="stat" id="capFontStat"></div>
+      <div class="btns"><button type="button" class="ghost cp" id="capFontReset" hidden>↺ မူလ font ပြန်သုံး</button></div>
+      <label>👁️ Font preview — စာလုံးအပြည့် ပေါ်မပေါ် ဒီမှာ စစ်ပါ</label>
+      <div id="capPreview" class="cappreview"><span class="d">သူငယ်ချင်းအချင်းချင်း</span> <span class="n">ပြန်ပေးဆွဲမိရာက</span> <span class="x">မထင်မှတ်တဲ့ အန္တရာယ်တွေ</span><br><span class="x">ကြည့်ပြီးသွားကြပြီလား</span> <span class="n">ဇာတ်လမ်းတွဲကြီး</span> <span class="d">သည်းထိတ်ရင်ဖို</span></div>
     </div>
     <small class="hint" id="capHint">Karaoke စာတန်းက 🎙️ ElevenLabs နဲ့ ထုတ်တဲ့ အသံမှာ ရတယ် (စာလုံးတိုင်းရဲ့ အချိန်ကို ElevenLabs က ပေးတယ်)။ ကိုယ်တိုင်ထည့်တဲ့ အသံဖိုင်ဆိုရင် စာကြောင်းလိုက် ပြမယ်။</small>
     <label class="check"><input type="checkbox" id="vBars" checked> 🔊 အသံလှိုင်း (waveform)</label>
@@ -3170,6 +3179,46 @@ function makeHalftoneBloom(img){
   };
 }
 
+
+// 🔤 custom caption font (user .ttf/.otf, kept in this browser when it fits)
+let capFontName = '';
+const capFontFamily = () => (capFontName ? `"${capFontName}", ` : '') + '"Noto Sans Myanmar", "Padauk", sans-serif';
+async function loadCapFont(buf, name, save){
+  const ff = new FontFace('CapCustom', buf);
+  await ff.load(); document.fonts.add(ff);
+  capFontName = 'CapCustom';
+  $('capFontStat').textContent = '✓ Font သုံးနေတယ်: ' + name;
+  $('capFontReset').hidden = false;
+  $('capPreview').style.fontFamily = capFontFamily();
+  if (save){
+    try{
+      const bytes = new Uint8Array(buf); let bin = '';
+      for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      const b64 = btoa(bin);
+      store.set('cap_font', b64); store.set('cap_font_name', name);
+    }catch(e){ $('capFontStat').textContent += ' (ဖိုင်ကြီးလို့ ဒီတစ်ခါပဲ သုံးရမယ်)'; }
+  }
+  rebuildPreview();
+}
+$('capFontDrop').onclick = () => $('capFontFile').click();
+$('capFontFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try{ await loadCapFont(await f.arrayBuffer(), f.name, true); }
+  catch(err){ $('capFontStat').textContent = '✗ Font ဖတ်မရပါ — .ttf/.otf ဖိုင် ဟုတ်မဟုတ် စစ်ပါ'; }
+};
+$('capFontReset').onclick = () => {
+  capFontName = ''; store.set('cap_font', ''); store.set('cap_font_name', '');
+  $('capFontStat').textContent = ''; $('capFontReset').hidden = true;
+  $('capPreview').style.fontFamily = ''; rebuildPreview();
+};
+(async () => {
+  const b64 = store.get('cap_font'); if (!b64) return;
+  try{
+    const bin = atob(b64), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    await loadCapFont(buf.buffer, store.get('cap_font_name') || 'custom font', false);
+  }catch(e){}
+})();
 function makeScene(img, W, H, audio, dur, preview){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d', {alpha: false});
@@ -3255,17 +3304,33 @@ function makeScene(img, W, H, audio, dur, preview){
     const cap = caps.find(k => t >= k.a && t < k.b);
     if (cap && cap.words){
       // karaoke: spoken words white, the current word yellow and a little bigger, upcoming words dim
-      x.font = `700 ${capFont}px "Noto Sans Myanmar", "Padauk", sans-serif`;
+      x.font = `700 ${capFont}px ${capFontFamily()}`;
       x.textBaseline = 'middle'; x.textAlign = 'left';
-      const space = x.measureText(' ').width, maxW = W * 0.84, lh = capFont * 1.75;
-      const lines = [[]]; let lw = 0;
+      // merge words that start with a Myanmar combining mark into the previous
+      // word, so shaping never breaks a syllable across two fillText calls
+      const merged = [];
       for (const w of cap.words){
-        const ww = w.ww ?? (w.ww = x.measureText(w.w).width);
-        if (lines[lines.length - 1].length && lw + space + ww > maxW){ lines.push([]); lw = 0; }
-        const line = lines[lines.length - 1]; line.push({...w, ww}); lw += (line.length > 1 ? space : 0) + ww;
+        const prev = merged[merged.length - 1];
+        if (prev && /^[\u102B-\u103E\u105E-\u1060\u1062-\u1064\u1067-\u106D\u1071-\u1074\u1082-\u108D\u109D]/.test(w.w)){ prev.w += w.w; prev.b = w.b; }
+        else merged.push({...w});
       }
-      const widths = lines.map(l => l.reduce((n, w, i) => n + w.ww + (i ? space : 0), 0));
-      const boxW = Math.min(W * 0.94, Math.max(...widths) + capFont * 1.6), boxH = lines.length * lh + capFont * 0.8;
+      let fs = capFont;
+      const layout = () => {
+        x.font = `700 ${fs}px ${capFontFamily()}`;
+        const space = x.measureText(' ').width, maxW = W * 0.84;
+        const lines = [[]]; let lw = 0;
+        for (const w of merged){
+          const ww = x.measureText(w.w).width;
+          if (lines[lines.length - 1].length && lw + space + ww > maxW){ lines.push([]); lw = 0; }
+          const line = lines[lines.length - 1]; line.push({...w, ww}); lw += (line.length > 1 ? space : 0) + ww;
+        }
+        return {space, lines, widths: lines.map(l => l.reduce((n, w, i) => n + w.ww + (i ? space : 0), 0))};
+      };
+      let {space, lines, widths} = layout();
+      // shrink until every line fully fits (long words were getting cut off)
+      while (Math.max(...widths) > W * 0.86 && fs > capFont * 0.55){ fs = Math.round(fs * 0.92); ({space, lines, widths} = layout()); }
+      const lh = fs * 1.95;
+      const boxW = Math.min(W * 0.96, Math.max(...widths) + fs * 1.8), boxH = lines.length * lh + fs * 0.9;
       const [ccx, cy] = capCenter(boxW, boxH);
       hit.cap = {x: ccx - boxW / 2, y: cy - boxH / 2, w: boxW, h: boxH};
       x.globalAlpha = Math.min(1, (t - cap.a) / 0.15 + 0.001);
@@ -3273,11 +3338,11 @@ function makeScene(img, W, H, audio, dur, preview){
       x.beginPath(); x.roundRect ? x.roundRect(ccx - boxW / 2, cy - boxH / 2, boxW, boxH, capFont * 0.5) : x.rect(ccx - boxW / 2, cy - boxH / 2, boxW, boxH); x.fill();
       lines.forEach((l, li) => {
         let lx = ccx - widths[li] / 2;
-        const ly = cy - boxH / 2 + capFont * 0.4 + lh * (li + 0.5);
+        const ly = cy - boxH / 2 + fs * 0.45 + lh * (li + 0.5);
         for (const w of l){
           const now = t >= w.a && t < w.b + 0.05, done = t >= w.b + 0.05;
           if (now){
-            x.save(); x.translate(lx + w.ww / 2, ly); x.scale(1.08, 1.08);
+            x.save(); x.translate(lx + w.ww / 2, ly); x.scale(1.04, 1.04);
             x.fillStyle = capNow; x.shadowColor = capNow; x.shadowBlur = 18;
             x.textAlign = 'center'; x.fillText(w.w, 0, 0); x.restore();
           } else {
@@ -3289,10 +3354,10 @@ function makeScene(img, W, H, audio, dur, preview){
       });
       x.globalAlpha = 1;
     } else if (cap){
-      x.font = `700 ${capFont}px "Noto Sans Myanmar", "Padauk", sans-serif`;
+      x.font = `700 ${capFont}px ${capFontFamily()}`;
       x.textAlign = 'center'; x.textBaseline = 'middle';
-      const lines = wrap(cap.text, W * 0.84), lh = capFont * 1.75;
-      const boxH = lines.length * lh + capFont * 0.8, boxW = Math.min(W * 0.92, Math.max(...lines.map(l => x.measureText(l).width)) + capFont * 1.6);
+      const lines = wrap(cap.text, W * 0.84), lh = capFont * 1.95;
+      const boxH = lines.length * lh + capFont * 0.9, boxW = Math.min(W * 0.96, Math.max(...lines.map(l => x.measureText(l).width)) + capFont * 1.6);
       const [ccx, cy] = capCenter(boxW, boxH);
       hit.cap = {x: ccx - boxW / 2, y: cy - boxH / 2, w: boxW, h: boxH};
       const k = Math.min(1, (t - cap.a) / 0.18);              // pop-in
@@ -3434,7 +3499,7 @@ $('vMake').onclick = async () => {
     ac = new (window.AudioContext || window.webkitAudioContext)();
     const audio = await ac.decodeAudioData(await vAudioFile.arrayBuffer());
     const dur = audio.duration;
-    try{ await document.fonts.load(`700 48px "Noto Sans Myanmar"`); }catch(e){}
+    try{ await document.fonts.load(`700 48px ${capFontFamily()}`); }catch(e){}
     const [W, H] = videoSize(img);
     const scene = makeScene(img, W, H, audio, dur);
     let out;
